@@ -49,11 +49,14 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900">
-            {mode === 'register' ? 'Crear cuenta en AnunciaEdge' : 'Iniciar sesión'}
-          </h2>
+      <div className="pg-surface max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto p-5 shadow-2xl sm:p-6">
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <User aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-amber-100 p-2.5 text-amber-900" />
+            <h2 className="text-xl font-extrabold tracking-tight text-slate-950">
+              {mode === 'register' ? 'Crear cuenta' : 'Iniciar sesión'}
+            </h2>
+          </div>
           <button
             type="button"
             aria-label="Cerrar"
@@ -61,7 +64,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
               setPhone('');
               onClose();
             }}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="pg-close"
           >
             <X className="h-5 w-5" />
           </button>
@@ -126,7 +129,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ej. Taller Huamanga Tech"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                  className="pg-field"
                 />
               </div>
 
@@ -137,7 +140,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
                 <select
                   value={district}
                   onChange={(e) => setDistrict(e.target.value as AyacuchoDistrict)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+                  className="pg-field"
                 >
                   {AYACUCHO_DISTRICTS.map((d) => (
                     <option key={d} value={d}>
@@ -161,7 +164,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="correo@ejemplo.pe"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+              className="pg-field"
             />
           </div>
 
@@ -174,7 +177,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Mínimo 8 caracteres"
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+              className="pg-field"
             />
           </div>
 
@@ -189,12 +192,12 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+            className="pg-primary w-full"
           >
             {loading
-              ? 'Validando en el borde...'
+              ? 'Un momento…'
               : mode === 'register'
-                ? 'Crear cuenta segura'
+                ? 'Crear cuenta'
                 : 'Ingresar'}
           </button>
         </form>

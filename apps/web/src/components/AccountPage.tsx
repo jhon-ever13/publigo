@@ -8,7 +8,7 @@ import { PhoneField } from './PhoneField.js';
 
 const accountLabels = { client: 'Cuenta personal', mype: 'Cuenta MYPE', admin: 'Administración' };
 const localDate = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' });
-const fieldClass = 'mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-amber-600 focus:outline-hidden focus:ring-2 focus:ring-amber-200 disabled:bg-slate-50';
+const fieldClass = 'pg-field mt-1.5';
 
 interface AccountPageProps {
   user: UserDTO;
@@ -76,8 +76,8 @@ export function AccountPage({
       </button>
       <h2 className="mb-5 text-3xl font-extrabold tracking-tight text-slate-950">Mi cuenta</h2>
 
-      <section aria-labelledby="account-name" className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div className="bg-[#132745] bg-[radial-gradient(ellipse_at_top_right,#39577d,transparent_65%)] p-5 text-white sm:p-8">
+      <section aria-labelledby="account-name" className="pg-surface overflow-hidden">
+        <div className="pg-hero p-5 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-5">
             <div className="flex min-w-0 items-center gap-3 sm:gap-5">
               <div aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-amber-200 text-xl font-extrabold text-slate-950 sm:size-20 sm:text-3xl">{initials}</div>
@@ -129,7 +129,7 @@ export function AccountPage({
       </section>
 
       <div className="mt-5 grid gap-5 md:grid-cols-2">
-        <section aria-labelledby="account-contact" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <section aria-labelledby="account-contact" className="pg-surface p-5 sm:p-6">
           <h3 id="account-contact" className="flex items-center gap-2 text-lg font-extrabold text-slate-950">
             <Smartphone aria-hidden="true" className="size-5 text-amber-700" /> Contacto para tus avisos
           </h3>
@@ -137,7 +137,7 @@ export function AccountPage({
           <PhoneField value={phone} onChange={onPhoneChange} />
         </section>
 
-        <section aria-labelledby="account-boost" className="flex flex-col items-start rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-sm sm:p-6">
+        <section aria-labelledby="account-boost" className="pg-surface flex flex-col items-start border-amber-200 bg-amber-50 p-5 sm:p-6">
           <h3 id="account-boost" className="flex items-center gap-2 text-lg font-extrabold text-slate-950">
             <Zap aria-hidden="true" className="size-5 text-amber-700" /> PubliGo Boost
           </h3>
@@ -148,7 +148,7 @@ export function AccountPage({
         </section>
       </div>
 
-      <section aria-labelledby="account-activity" className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <section aria-labelledby="account-activity" className="pg-surface mt-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-x-4">
           <h3 id="account-activity" className="text-lg font-extrabold text-slate-950">Actividad de tus avisos</h3>
           <button type="button" onClick={onOpenAds} className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-bold text-slate-700 hover:text-slate-950">
@@ -171,7 +171,7 @@ export function AccountPage({
             </div>
           ))}
         </dl>
-        <button type="button" onClick={onPublish} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-400 px-4 text-sm font-bold text-slate-950 hover:bg-amber-300">
+        <button type="button" onClick={onPublish} className="pg-primary mt-4">
           <Plus aria-hidden="true" className="size-4" /> Publicar aviso
         </button>
       </section>

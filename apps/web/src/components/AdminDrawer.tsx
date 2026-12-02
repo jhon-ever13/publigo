@@ -1,130 +1,398 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, ShieldAlert, X, XCircle } from 'lucide-react';
-import type { ModerationLogDTO } from '@anunciaedge/shared';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { CheckCircle2, ClipboardList, LayoutDashboard, Megaphone, RefreshCw, Shield, Users, X } from 'lucide-react';
+import {
+  AD_CATEGORIES,
+  AYACUCHO_DISTRICTS,
+  type AdCategory,
+  type AdDTO,
+  type AdType,
+  type AyacuchoDistrict,
+  type ModerationLogDTO,
+} from '@anunciaedge/shared';
 import { api } from '../lib/api.js';
 
 interface AdminDrawerProps {
-  open: boolean;
   onClose: () => void;
+  onReviewed: () => void;
 }
 
-export function AdminDrawer({ open, onClose }: AdminDrawerProps) {
-  const [logs, setLogs] = useState<ModerationLogDTO[]>([]);
-  const [overview, setOverview] = useState<{
-    usersTotal: number;
-    paidCampaignsTotal: number;
-    pendingEscalations: number;
-  } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+const sections = [
+  { id: 'overview', label: 'Resumen', icon: LayoutDashboard },
+  { id: 'users', label: 'Usuarios', icon: Users },
+  { id: 'publications', label: 'Publicaciones', icon: Megaphone },
+  { id: 'moderation', label: 'Moderación', icon: Shield },
+] as const;
 
-  async function loadData() {
-    setError(null);
-    try {
-      const [ov, mod] = await Promise.all([api.adminOverview(), api.adminModerationLogs()]);
-      setOverview(ov.data);
-      setLogs(mod.data.logs);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Acceso restringido por Cloudflare Zero Trust');
-    }
-  }
+const statusLabels: Record<string, string> = {
+  active: 'Activos',
+  pending: 'En revisión',
+  paused: 'Pausados',
+  rejected: 'Rechazados',
+  expired: 'Vencidos',
+};
+
+const verdictLabels = { approved: 'Aprobado', flagged: 'Escalado', rejected: 'Rechazado' };
+const numberFormat = new Intl.NumberFormat('es-PE');
+const emptyFilters = {
+  q: '',
+  type: '' as AdType | '',
+  district: '' as AyacuchoDistrict | '',
+  category: '' as AdCategory | '',
+};
+
+type Overview = Awaited<ReturnType<typeof api.adminOverview>>['data'];
+type PublicationFilters = typeof emptyFilters;
+
+function AdminPublications() {
+  const [draft, setDraft] = useState<PublicationFilters>(emptyFilters);
+  const [filters, setFilters] = useState<PublicationFilters>(emptyFilters);
+  const [page, setPage] = useState(1);
+  const [reload, setReload] = useState(0);
+  const [result, setResult] = useState<{ items: AdDTO[]; total: number } | null>(null);
+  const [error, setError] = useState('');
+  const pageSize = 12;
 
   useEffect(() => {
-    if (open) {
-      void loadData();
+    let current = true;
+    setResult(null);
+    setError('');
+    void api.listAds({
+      q: filters.q || undefined,
+      type: filters.type || undefined,
+      district: filters.district || undefined,
+      category: filters.category || undefined,
+      page,
+      limit: pageSize,
+    }).then(({ data }) => {
+      if (!current) return;
+      const lastPage = Math.max(1, Math.ceil(data.pagination.total / pageSize));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
+      setResult({ items: data.items, total: data.pagination.total });
+    }).catch((err: unknown) => {
+      if (current) setError(err instanceof Error ? err.message : 'No se pudieron cargar las publicaciones.');
+    });
+    return () => { current = false; };
+  }, [filters, page, reload]);
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setFilters({ ...draft, q: draft.q.trim() });
+  }
+
+  return (
+    <section className="space-y-4" aria-labelledby="admin-publications">
+      <div>
+        <h3 id="admin-publications" className="text-xl font-extrabold text-slate-950">Publicaciones activas</h3>
+        <p className="mt-1 text-sm text-slate-600">Consulta los avisos visibles en el catálogo. Las decisiones de revisión están en Moderación.</p>
+      </div>
+      <form onSubmit={applyFilters} className="pg-surface grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-sm font-semibold text-slate-800">
+          Buscar aviso
+          <input className="pg-field mt-1" value={draft.q} maxLength={120} onChange={(event) => setDraft({ ...draft, q: event.target.value })} placeholder="Título o palabra clave" />
+        </label>
+        <label className="text-sm font-semibold text-slate-800">
+          Tipo
+          <select className="pg-field mt-1" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value as PublicationFilters['type'] })}>
+            <option value="">Todos</option>
+            <option value="offer">Ofrezco</option>
+            <option value="need">Necesito</option>
+          </select>
+        </label>
+        <label className="text-sm font-semibold text-slate-800">
+          Distrito
+          <select className="pg-field mt-1" value={draft.district} onChange={(event) => setDraft({ ...draft, district: event.target.value as PublicationFilters['district'] })}>
+            <option value="">Todos</option>
+            {AYACUCHO_DISTRICTS.map((district) => <option key={district}>{district}</option>)}
+          </select>
+        </label>
+        <label className="text-sm font-semibold text-slate-800">
+          Categoría
+          <select className="pg-field mt-1" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as PublicationFilters['category'] })}>
+            <option value="">Todas</option>
+            {AD_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4">
+          <button type="submit" className="pg-primary">Aplicar filtros</button>
+          <button type="button" onClick={() => {
+            setDraft(emptyFilters);
+            setFilters(emptyFilters);
+            setPage(1);
+          }} className="min-h-11 rounded-xl px-3 text-sm font-bold text-slate-700 hover:bg-slate-100">Limpiar</button>
+        </div>
+      </form>
+      {error ? (
+        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900">
+          {error} <button type="button" className="font-bold underline" onClick={() => setReload((value) => value + 1)}>Reintentar</button>
+        </div>
+      ) : !result ? (
+        <p role="status" className="text-sm text-slate-600">Cargando publicaciones…</p>
+      ) : result.items.length === 0 ? (
+        <p className="pg-surface p-5 text-sm text-slate-700">No hay publicaciones activas con estos filtros.</p>
+      ) : (
+        <>
+          <p role="status" className="text-sm font-semibold text-slate-600">{numberFormat.format(result.total)} publicaciones encontradas</p>
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {result.items.map((ad) => (
+              <li key={ad.id} className="pg-surface min-w-0 p-4">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${ad.type === 'offer' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>
+                    {ad.type === 'offer' ? 'Ofrezco' : 'Necesito'}
+                  </span>
+                  {ad.isFeatured && <span className="text-xs font-bold text-amber-800">Destacado</span>}
+                </div>
+                <h4 className="wrap-anywhere text-base font-extrabold text-slate-950">{ad.title}</h4>
+                <p className="mt-2 text-xs text-slate-600">{ad.district} · {ad.category}</p>
+                <p className="mt-1 text-sm font-bold text-slate-950">S/ {ad.pricePen.toFixed(2)}</p>
+                {ad.authorName && <p className="mt-1 wrap-anywhere text-xs text-slate-600">Publicado por {ad.authorName}</p>}
+                <details className="mt-3 border-t border-slate-100 pt-2 text-sm text-slate-700">
+                  <summary className="cursor-pointer font-semibold">Ver descripción</summary>
+                  <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{ad.description}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+          {(page > 1 || page * pageSize < result.total) && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold disabled:opacity-50">Anterior</button>
+              <span className="text-sm text-slate-700">Página {page} de {Math.ceil(result.total / pageSize)}</span>
+              <button type="button" disabled={page * pageSize >= result.total} onClick={() => setPage(page + 1)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold disabled:opacity-50">Siguiente</button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
+  const [section, setSection] = useState<(typeof sections)[number]['id']>('overview');
+  const [logs, setLogs] = useState<ModerationLogDTO[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState('');
+  const [verdict, setVerdict] = useState('');
+  const [review, setReview] = useState<{ log: ModerationLogDTO; decision: 'approve' | 'reject' } | null>(null);
+  const [reason, setReason] = useState('');
+  const [reviewError, setReviewError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    const [summary, moderation] = await Promise.allSettled([api.adminOverview(), api.adminModerationLogs()]);
+    if (summary.status === 'fulfilled') setOverview(summary.value.data);
+    if (moderation.status === 'fulfilled') setLogs(moderation.value.data.logs);
+    const failed = summary.status === 'rejected' ? summary : moderation;
+    if (failed.status === 'rejected') {
+      setError(failed.reason instanceof Error ? failed.reason.message : 'No se pudieron cargar todos los datos de administración.');
     }
-  }, [open]);
+    setLoading(false);
+  }, []);
 
-  if (!open) return null;
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
-  async function handleReview(adId: string, decision: 'approve' | 'reject') {
-    await api.adminReview(adId, decision);
-    await loadData();
+  const latestLogs = new Map<string, ModerationLogDTO>();
+  for (const log of logs) {
+    if (!latestLogs.has(log.adId)) latestLogs.set(log.adId, log);
+  }
+
+  const normalizedQuery = query.trim().toLocaleLowerCase('es-PE');
+  const filteredLogs = logs.filter((log) =>
+    (!verdict || log.verdict === verdict) &&
+    (!normalizedQuery || [log.adTitle, log.adDistrict, log.reason, log.adId].some((value) =>
+      value?.toLocaleLowerCase('es-PE').includes(normalizedQuery))),
+  );
+
+  function beginReview(log: ModerationLogDTO, decision: 'approve' | 'reject') {
+    setReason('');
+    setReviewError('');
+    setNotice('');
+    setReview({ log, decision });
+  }
+
+  async function confirmReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!review || saving) return;
+    const comment = reason.trim();
+    if ((review.decision === 'reject' || comment) && comment.length < 3) {
+      setReviewError('Escribe un motivo de al menos 3 caracteres.');
+      return;
+    }
+    setSaving(true);
+    setReviewError('');
+    try {
+      await api.adminReview(review.log.adId, review.decision, comment || undefined);
+      setNotice(review.decision === 'approve' ? 'Aviso aprobado.' : 'Aviso rechazado.');
+      setReview(null);
+      onReviewed();
+      await loadData();
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : 'No se pudo guardar la revisión.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60">
-      <div className="flex h-full w-full max-w-lg flex-col bg-white p-6 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-amber-600" />
-            <h2 className="text-lg font-bold text-slate-900">Consola Moderación (Zero Trust)</h2>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="admin-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') onClose();
+        }}
+        className="flex h-full w-full max-w-6xl flex-col bg-slate-50 shadow-2xl"
+      >
+        <header className="pg-hero flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Shield aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-amber-200 p-2.5 text-slate-950" />
+            <h2 id="admin-title" className="text-xl font-extrabold tracking-tight sm:text-2xl">Administración</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+          <button type="button" autoFocus onClick={onClose} aria-label="Cerrar administración" className="pg-close"><X aria-hidden="true" className="size-5" /></button>
+        </header>
 
-        {error && (
-          <div className="mb-4 rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-700">
-            {error}
-          </div>
-        )}
+        <nav aria-label="Secciones de administración" className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white p-3 sm:grid-cols-4 sm:px-6">
+          {sections.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold ${section === id ? 'bg-amber-100 text-amber-950' : 'text-slate-700 hover:bg-slate-100'}`}>
+              <Icon aria-hidden="true" className="size-4 shrink-0" /> {label}
+            </button>
+          ))}
+        </nav>
 
-        {overview && (
-          <div className="mb-4 grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-slate-50 p-3">
-              <p className="text-xl font-extrabold text-slate-900">{overview.usersTotal}</p>
-              <p className="text-[11px] text-slate-500">Usuarios D1</p>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          {section !== 'publications' && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              {loading && <span role="status" className="text-sm text-slate-600">Actualizando panel…</span>}
+              {!loading && error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-900">{error}</p>}
+              <button type="button" onClick={() => void loadData()} disabled={loading || saving} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800 disabled:opacity-50">
+                <RefreshCw aria-hidden="true" className="size-4" /> Actualizar
+              </button>
             </div>
-            <div className="rounded-xl bg-slate-50 p-3">
-              <p className="text-xl font-extrabold text-slate-900">{overview.paidCampaignsTotal}</p>
-              <p className="text-[11px] text-slate-500">Campañas pagadas</p>
-            </div>
-            <div className="rounded-xl bg-amber-50 p-3">
-              <p className="text-xl font-extrabold text-amber-800">{overview.pendingEscalations}</p>
-              <p className="text-[11px] text-amber-700">Escalados IA</p>
-            </div>
-          </div>
-        )}
+          )}
 
-        <div className="flex-1 space-y-3 overflow-y-auto">
-          {logs.length === 0 ? (
-            <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">
-              No hay registros de moderación todavía.
-            </p>
-          ) : (
-            logs.map((log) => (
-              <div key={log.id} className="rounded-xl border border-slate-200 p-3.5 text-xs">
-                <div className="mb-1 flex items-center justify-between">
-                  <span className="font-bold text-slate-900">{log.adTitle ?? log.adId}</span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-bold ${
-                      log.verdict === 'approved'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-rose-100 text-rose-800'
-                    }`}
-                  >
-                    {log.verdict.toUpperCase()}
-                  </span>
-                </div>
-                <p className="mb-2 text-slate-600">{log.reason}</p>
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400">
-                    Confianza IA: {Math.round(log.aiConfidence * 100)}%
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleReview(log.adId, 'approve')}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-100"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Aprobar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleReview(log.adId, 'reject')}
-                      className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100"
-                    >
-                      <XCircle className="h-3.5 w-3.5" /> Rechazar
-                    </button>
-                  </div>
-                </div>
+          {section === 'overview' && (
+            <section aria-labelledby="admin-overview">
+              <h3 id="admin-overview" className="mb-3 text-xl font-extrabold text-slate-950">Resumen del marketplace</h3>
+              {overview && (
+                <>
+                  <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    {[
+                      ['Usuarios', overview.usersTotal],
+                      ['Publicaciones', overview.adsByStatus.reduce((total, item) => total + item.total, 0)],
+                      ['Casos sin revisión', overview.pendingEscalations],
+                      ['Campañas pagadas', overview.paidCampaignsTotal],
+                    ].map(([label, value]) => (
+                      <div key={label} className="pg-surface p-4">
+                        <dt className="text-sm font-semibold text-slate-600">{label}</dt>
+                        <dd className="mt-1 text-2xl font-extrabold text-slate-950">{numberFormat.format(Number(value))}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <section className="pg-surface mt-4 p-4">
+                    <h4 className="mb-3 text-base font-extrabold text-slate-950">Publicaciones por estado</h4>
+                    <dl className="divide-y divide-slate-100">
+                      {Object.entries(statusLabels).map(([status, label]) => (
+                        <div key={status} className="flex justify-between gap-3 py-2 text-sm text-slate-700">
+                          <dt>{label}</dt>
+                          <dd className="font-bold text-slate-950">{numberFormat.format(overview.adsByStatus.find((item) => item.status === status)?.total ?? 0)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                </>
+              )}
+            </section>
+          )}
+
+          {section === 'users' && (
+            <section aria-labelledby="admin-users" className="pg-surface p-5">
+              <h3 id="admin-users" className="text-xl font-extrabold text-slate-950">Usuarios</h3>
+              <dl className="my-4 w-fit rounded-2xl bg-slate-100 px-4 py-3">
+                <dt className="text-sm font-semibold text-slate-600">Usuarios registrados</dt>
+                <dd className="text-2xl font-extrabold text-slate-950">{overview ? numberFormat.format(overview.usersTotal) : '—'}</dd>
+              </dl>
+              <p className="text-sm text-slate-600">El listado de cuentas individuales está pendiente de integración.</p>
+            </section>
+          )}
+
+          {section === 'publications' && <AdminPublications />}
+
+          {section === 'moderation' && (
+            <section aria-labelledby="admin-moderation" className="space-y-4">
+              <div>
+                <h3 id="admin-moderation" className="text-xl font-extrabold text-slate-950">Historial de moderación</h3>
+                <p className="mt-1 text-sm text-slate-600">Consulta hasta 50 registros recientes y revisa casos escalados o rechazados automáticamente.</p>
               </div>
-            ))
+              <div className="pg-surface grid gap-3 p-4 sm:grid-cols-2">
+                <label className="text-sm font-semibold text-slate-800">
+                  Buscar caso
+                  <input value={query} onChange={(event) => setQuery(event.target.value)} className="pg-field mt-1" placeholder="Aviso, distrito o motivo" />
+                </label>
+                <label className="text-sm font-semibold text-slate-800">
+                  Resultado
+                  <select value={verdict} onChange={(event) => setVerdict(event.target.value)} className="pg-field mt-1">
+                    <option value="">Todos</option>
+                    {Object.entries(verdictLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
+
+              {notice && <p role="status" className="rounded-xl bg-emerald-100 p-3 text-sm text-emerald-950">{notice}</p>}
+
+              {review && (
+                <form onSubmit={confirmReview} className="pg-surface space-y-3 border-amber-300 p-4">
+                  <h4 className="wrap-anywhere text-base font-extrabold text-slate-950">{review.decision === 'approve' ? 'Aprobar' : 'Rechazar'} {review.log.adTitle ?? review.log.adId}</h4>
+                  <label className="block text-sm font-semibold text-slate-800">
+                    Motivo{review.decision === 'approve' ? ' (opcional)' : ''}
+                    <textarea autoFocus value={reason} onChange={(event) => setReason(event.target.value)} required={review.decision === 'reject'} maxLength={500} disabled={saving} className="pg-field mt-1" rows={3} />
+                  </label>
+                  {reviewError && <p role="alert" className="text-sm text-rose-800">{reviewError}</p>}
+                  <div className="flex gap-2">
+                    <button type="submit" disabled={saving} className="pg-primary">{saving ? 'Guardando…' : 'Confirmar decisión'}</button>
+                    <button type="button" disabled={saving} onClick={() => setReview(null)} className="min-h-11 rounded-xl px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100">Cancelar</button>
+                  </div>
+                </form>
+              )}
+
+              {!loading && !error && filteredLogs.length === 0 && (
+                <p className="pg-surface flex items-center gap-2 p-4 text-sm text-slate-700"><ClipboardList aria-hidden="true" className="size-5" /> No hay casos que coincidan con los filtros.</p>
+              )}
+              <ul className="space-y-3">
+                {filteredLogs.map((log) => (
+                  <li key={log.id} className="pg-surface p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h4 className="min-w-0 wrap-anywhere text-base font-extrabold text-slate-950">{log.adTitle ?? log.adId}</h4>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${log.verdict === 'approved' ? 'bg-emerald-100 text-emerald-900' : log.verdict === 'flagged' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-900'}`}>
+                        {verdictLabels[log.verdict]}
+                      </span>
+                    </div>
+                    <p className="mt-1 wrap-anywhere text-sm text-slate-700">{log.reason}</p>
+                    <p className="mt-2 text-xs text-slate-600">
+                      {[log.adDistrict, log.reviewedBy ? 'Revisión manual' : `Confianza de IA: ${Math.round(log.aiConfidence * 100)}%`].filter(Boolean).join(' · ')}
+                      {' · '}<time dateTime={log.createdAt.slice(0, 10)}>{log.createdAt.slice(0, 10)}</time>
+                    </p>
+                    {log.adDescription && <details className="mt-2 text-sm text-slate-700"><summary className="cursor-pointer font-semibold">Ver contenido del aviso</summary><p className="mt-2 whitespace-pre-wrap wrap-anywhere">{log.adDescription}</p></details>}
+                    {!log.reviewedBy && log.verdict !== 'approved' && latestLogs.get(log.adId)?.id === log.id && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button type="button" onClick={() => beginReview(log, 'approve')} disabled={saving || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"><CheckCircle2 aria-hidden="true" className="size-4" /> Aprobar</button>
+                        <button type="button" onClick={() => beginReview(log, 'reject')} disabled={saving || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-50 px-3 text-sm font-bold text-rose-900 hover:bg-rose-100 disabled:opacity-50"><X aria-hidden="true" className="size-4" /> Rechazar</button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       </div>

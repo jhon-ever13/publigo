@@ -22,7 +22,7 @@ export function BoostPage({ onBack }: { onBack: () => void }) {
         <ArrowLeft aria-hidden="true" className="size-4" /> Volver a Mi cuenta
       </button>
 
-      <section className="flex flex-wrap items-end justify-between gap-5 rounded-3xl bg-[#132745] bg-[radial-gradient(ellipse_at_top_right,#39577d,transparent_65%)] p-5 text-white shadow-sm sm:p-8">
+      <section className="pg-hero flex flex-wrap items-end justify-between gap-5 rounded-3xl p-5 shadow-sm sm:p-8">
         <div>
           <Zap aria-hidden="true" className="mb-3 size-9 rounded-xl bg-amber-200 p-2 text-slate-950" />
           <h2 className="text-3xl font-extrabold tracking-tight">Recargar PubliGo Boost</h2>
@@ -36,7 +36,7 @@ export function BoostPage({ onBack }: { onBack: () => void }) {
 
       <div className="mt-5 grid items-start gap-5 md:grid-cols-[1fr_19rem]">
         <div className="space-y-5">
-          <fieldset className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="boost-amount-title">
+          <fieldset className="pg-surface min-w-0 p-5 sm:p-6" aria-labelledby="boost-amount-title">
             <h3 id="boost-amount-title" className="mb-3 text-lg font-extrabold text-slate-950">Monto a recargar</h3>
             <div className="grid grid-cols-2 gap-2 sm:gap-3">
               {amounts.map((option) => (
@@ -62,14 +62,14 @@ export function BoostPage({ onBack }: { onBack: () => void }) {
                   value={customAmount}
                   onChange={(event) => setCustomAmount(event.target.value)}
                   aria-describedby="boost-custom-hint"
-                  className="mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3"
+                  className="pg-field mt-1.5 block"
                 />
                 <span id="boost-custom-hint" className="mt-1.5 block text-xs font-normal text-slate-600">Entre S/ 5 y S/ 1000.</span>
               </label>
             )}
           </fieldset>
 
-          <fieldset className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="boost-method-title">
+          <fieldset className="pg-surface min-w-0 p-5 sm:p-6" aria-labelledby="boost-method-title">
             <h3 id="boost-method-title" className="mb-3 text-lg font-extrabold text-slate-950">Método de pago</h3>
             <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
               {methods.map(({ label, initial, style }) => (
@@ -83,7 +83,7 @@ export function BoostPage({ onBack }: { onBack: () => void }) {
           </fieldset>
         </div>
 
-        <section aria-labelledby="boost-summary" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+        <section aria-labelledby="boost-summary" className="pg-surface p-5 sm:p-6">
           <h3 id="boost-summary" className="flex items-center gap-2 text-lg font-extrabold text-slate-950">
             <Wallet aria-hidden="true" className="size-5 text-amber-700" /> Resumen de recarga
           </h3>

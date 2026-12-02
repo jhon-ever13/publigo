@@ -75,7 +75,7 @@ export function AdDetailModal({
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-2xl">
+      <div className="pg-surface max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-b-none p-5 shadow-2xl sm:rounded-b-3xl sm:p-6">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
@@ -89,7 +89,7 @@ export function AdDetailModal({
                 {ad.type === 'offer' ? 'OFREZCO' : 'NECESITO'}
               </span>
               {ad.isFeatured && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-200 px-2.5 py-0.5 text-[11px] font-bold text-amber-950">
                   <Flame className="h-3 w-3" /> Destacado
                 </span>
               )}
@@ -97,13 +97,14 @@ export function AdDetailModal({
                 <MapPin className="h-3.5 w-3.5" /> {ad.district}
               </span>
             </div>
-            <h2 className="text-xl font-bold text-slate-900">{ad.title}</h2>
+            <h2 className="wrap-anywhere text-2xl font-extrabold tracking-tight text-slate-950">{ad.title}</h2>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+            aria-label="Cerrar detalle"
+            className="pg-close"
           >
             <X className="h-5 w-5" />
           </button>
@@ -127,7 +128,7 @@ export function AdDetailModal({
           {ad.description}
         </p>
 
-        <div className="mb-5 flex items-center justify-between rounded-2xl bg-slate-50 p-4">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div>
             <p className="text-xs text-slate-500">
               {ad.type === 'offer' ? 'Precio referencial' : 'Presupuesto estimado'}
@@ -147,7 +148,7 @@ export function AdDetailModal({
               }
               onOpenChat(ad);
             }}
-            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="pg-primary"
           >
             <MessageCircle className="h-4 w-4" />
             Contactar por chat
@@ -161,7 +162,7 @@ export function AdDetailModal({
               <BarChart3 className="h-4 w-4 text-amber-600" />
               Métricas en Cloudflare Analytics Engine
             </div>
-            <div className="grid grid-cols-4 gap-2 text-center">
+            <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
               <div className="rounded-xl bg-slate-50 p-2.5">
                 <p className="text-lg font-extrabold text-slate-900">{metrics.impressions}</p>
                 <p className="text-[11px] text-slate-500">Impresiones</p>

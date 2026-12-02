@@ -66,11 +66,11 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4">
-      <div className="flex h-[82vh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-2xl sm:h-[620px] sm:rounded-2xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+      <div className="pg-surface flex h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-b-none shadow-2xl sm:h-[min(620px,90dvh)] sm:rounded-b-3xl">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-slate-900">{ad.title}</p>
-            <div className="flex items-center gap-2 text-[11px] text-slate-500">
+            <p className="truncate text-base font-extrabold text-slate-950">{ad.title}</p>
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1 text-emerald-700">
                 <Lock className="h-3 w-3" /> Chat privado sin exponer teléfono
               </span>
@@ -84,7 +84,8 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+            aria-label="Cerrar chat"
+            className="pg-close"
           >
             <X className="h-5 w-5" />
           </button>
@@ -125,12 +126,13 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Escribe tu oferta o consulta..."
-            className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+            className="pg-field min-w-0 flex-1"
           />
           <button
             type="submit"
             disabled={status !== 'connected' || !input.trim()}
-            className="inline-flex items-center justify-center rounded-xl bg-amber-600 px-4 text-white transition hover:bg-amber-700 disabled:opacity-50"
+            aria-label="Enviar mensaje"
+            className="pg-primary shrink-0"
           >
             <Send className="h-4 w-4" />
           </button>

@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { MessageCircle, Sparkles, Upload, X } from 'lucide-react';
+import { Megaphone, MessageCircle, Sparkles, Upload, X } from 'lucide-react';
 import {
   AD_CATEGORIES,
   AYACUCHO_DISTRICTS,
@@ -107,18 +107,20 @@ export function PublishModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">Publicar aviso en Ayacucho</h2>
-            <p className="text-xs text-slate-500">
-              Describe lo que ofreces o necesitas y agrega fotos de tu aviso.
-            </p>
+      <div className="pg-surface max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-b-none p-5 shadow-2xl sm:rounded-b-3xl sm:p-6">
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Megaphone aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-amber-100 p-2.5 text-amber-900" />
+            <div>
+              <h2 className="text-xl font-extrabold tracking-tight text-slate-950">Publicar aviso</h2>
+              <p className="mt-1 text-sm text-slate-600">Describe lo que ofreces o necesitas y agrega fotos.</p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+            aria-label="Cerrar publicación"
+            className="pg-close"
           >
             <X className="h-5 w-5" />
           </button>
@@ -129,24 +131,26 @@ export function PublishModal({
             <button
               type="button"
               onClick={() => setType('offer')}
+              aria-pressed={type === 'offer'}
               className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
                 type === 'offer'
-                  ? 'border-amber-500 bg-amber-50 text-amber-900'
+                ? 'border-amber-400 bg-amber-100 text-amber-950'
                   : 'border-slate-200 text-slate-600'
               }`}
             >
-              Ofrezco producto/servicio
+              Ofrezco
             </button>
             <button
               type="button"
               onClick={() => setType('need')}
+              aria-pressed={type === 'need'}
               className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
                 type === 'need'
-                  ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                ? 'border-emerald-400 bg-emerald-100 text-emerald-950'
                   : 'border-slate-200 text-slate-600'
               }`}
             >
-              Necesito (Demanda)
+              Necesito
             </button>
           </div>
 
@@ -160,7 +164,7 @@ export function PublishModal({
                 className="inline-flex items-center gap-1 rounded-lg bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-50"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {enhancing ? 'Optimizando...' : 'Mejorar con Workers AI'}
+                {enhancing ? 'Mejorando…' : 'Mejorar con IA'}
               </button>
             </div>
             <input
@@ -174,7 +178,7 @@ export function PublishModal({
                   ? 'Ej. Reparación de laptops a domicilio en Huamanga'
                   : 'Ej. Busco cuarto amoblado cerca a la UNSCH'
               }
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+              className="pg-field"
             />
           </div>
 
@@ -188,7 +192,7 @@ export function PublishModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Detalla qué ofreces o necesitas, horarios y zona de referencia..."
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none"
+              className="pg-field"
             />
           </div>
 
@@ -198,7 +202,7 @@ export function PublishModal({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as AdCategory)}
-                className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs"
+                className="pg-field"
               >
                 {AD_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -213,7 +217,7 @@ export function PublishModal({
               <select
                 value={district}
                 onChange={(e) => setDistrict(e.target.value as AyacuchoDistrict)}
-                className="w-full rounded-xl border border-slate-200 px-2.5 py-2 text-xs"
+                className="pg-field"
               >
                 {AYACUCHO_DISTRICTS.map((d) => (
                   <option key={d} value={d}>
@@ -234,14 +238,14 @@ export function PublishModal({
                 required
                 value={pricePen}
                 onChange={(e) => setPricePen(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                className="pg-field"
               />
             </div>
           </div>
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Fotos (hasta {MAX_AD_IMAGES}, compresión automática WebP → R2)
+              Fotos (hasta {MAX_AD_IMAGES})
             </label>
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs font-medium text-slate-600 hover:border-amber-500">
               <Upload className="h-4 w-4 text-amber-600" />
@@ -279,9 +283,9 @@ export function PublishModal({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-xl bg-amber-600 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-amber-700 disabled:opacity-60"
+            className="pg-primary w-full"
           >
-            {submitting ? 'Subiendo a R2 y encolando...' : 'Publicar ahora'}
+            {submitting ? 'Publicando…' : 'Publicar aviso'}
           </button>
         </form>
       </div>

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  ArrowUpRight,
   Bell,
-  CloudLightning,
   Flame,
+  Image,
   MapPin,
+  Megaphone,
   Plus,
   Shield,
   User as UserIcon,
@@ -25,6 +27,13 @@ import { BoostPage } from './components/BoostPage.js';
 import { CatalogToolbar, type CatalogFilters } from './components/CatalogToolbar.js';
 
 const emptyCatalogFilters: CatalogFilters = { district: '', category: '' };
+const adStatusLabels: Record<AdDTO['status'], string> = {
+  active: 'Activo',
+  pending: 'En revisión',
+  paused: 'Pausado',
+  rejected: 'Rechazado',
+  expired: 'Vencido',
+};
 
 export function App() {
   const [user, setUser] = useState<UserDTO | null>(null);
@@ -35,7 +44,6 @@ export function App() {
   const [myAdsStatus, setMyAdsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const myAdsRequest = useRef(0);
   const catalogRequest = useRef(0);
-  const [cacheState, setCacheState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [typeFilter, setTypeFilter] = useState<AdType | ''>('');
@@ -104,7 +112,6 @@ export function App() {
         : await api.listAds({ ...params, q: appliedQuery || undefined });
       if (request !== catalogRequest.current) return;
       setAds(res.data.items);
-      setCacheState(res.cacheHeader ?? res.data.cache);
     } catch (err) {
       if (request !== catalogRequest.current) return;
       setToast(err instanceof Error ? err.message : 'Error al cargar catálogo');
@@ -200,35 +207,26 @@ export function App() {
   const hasCatalogCriteria = Boolean(appliedQuery || typeFilter || filters.district || filters.category);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
-      {/* Header Sticky Edge-First */}
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-slate-950 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-3">
+    <div className="min-h-dvh pb-16">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950 text-white shadow-sm">
+        <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 font-black text-white shadow-sm">
-              AE
+            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-400 text-slate-950">
+              <Megaphone aria-hidden="true" className="size-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-extrabold tracking-tight">AnunciaEdge</h1>
-                <span className="hidden items-center gap-1 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-amber-300 sm:inline-flex">
-                  <CloudLightning className="h-3 w-3" />
-                  Cloudflare Edge {cacheState ? `· KV ${cacheState}` : ''}
-                </span>
-              </div>
-              <p className="hidden text-[11px] text-slate-400 sm:block">
-                Publicidad bidireccional inteligente · Ayacucho, Perú
-              </p>
+              <h1 className="text-sm font-extrabold tracking-tight sm:text-lg">AnunciaEdge</h1>
+              <p className="hidden text-xs text-slate-300 sm:block">Ayacucho, Perú</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {user && (
-              <div className="relative">
+              <>
                 <button
                   type="button"
                   onClick={() => setShowAlerts((v) => !v)}
-                  className="relative rounded-xl bg-slate-800 p-2 text-slate-200 hover:bg-slate-700"
+                  className="relative grid size-10 place-items-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
                   aria-label="Alertas de coincidencia IA"
                   aria-expanded={showAlerts}
                 >
@@ -240,10 +238,8 @@ export function App() {
                   )}
                 </button>
                 {showAlerts && (
-                  <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 text-slate-900 shadow-2xl">
-                    <p className="mb-2 text-xs font-bold text-slate-700">
-                      Alertas semánticas en vivo (Durable Object)
-                    </p>
+                  <div className="pg-surface absolute inset-x-4 top-full mt-2 p-4 text-slate-900 shadow-xl sm:left-auto sm:right-6 sm:w-80">
+                    <p className="mb-2 text-sm font-bold text-slate-950">Alertas de coincidencias</p>
                     {alerts.length === 0 ? (
                       <p className="text-xs text-slate-500">Sin coincidencias recientes.</p>
                     ) : (
@@ -254,7 +250,7 @@ export function App() {
                             <p className="text-[11px] text-slate-500">
                               {a.district} · S/ {a.pricePen.toFixed(2)} ·{' '}
                               <span className="font-bold text-violet-700">
-                                {Math.round(a.score * 100)}% match
+                                {Math.round(a.score * 100)}% de coincidencia
                               </span>
                             </p>
                           </div>
@@ -263,7 +259,7 @@ export function App() {
                     )}
                   </div>
                 )}
-              </div>
+              </>
             )}
 
             {user?.role === 'admin' && (
@@ -271,7 +267,7 @@ export function App() {
                 type="button"
                 onClick={() => setAdminOpen(true)}
                 aria-label="Administración"
-                className="inline-flex items-center gap-1 rounded-xl bg-amber-500/20 px-2.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 sm:px-3"
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-amber-500/20 px-2.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 sm:px-3"
               >
                 <Shield className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Admin</span>
               </button>
@@ -288,7 +284,7 @@ export function App() {
                 }
                 setPublishOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-2.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400 sm:px-3.5"
+              className="pg-primary min-h-10 px-2.5 text-xs sm:px-4 sm:text-sm"
             >
               <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Publicar</span>
             </button>
@@ -304,7 +300,7 @@ export function App() {
                 aria-label="Mi cuenta"
                 title="Mi cuenta"
                 aria-current={tab === 'account' ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold ${accountArea ? 'bg-amber-200 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold ${accountArea ? 'bg-amber-200 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
               >
                 <UserIcon aria-hidden="true" className="h-4 w-4" />
                 <span className="hidden min-[375px]:inline">Mi cuenta</span>
@@ -313,7 +309,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setAuthPurpose('sign-in')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-slate-800 px-3 text-xs font-semibold text-white hover:bg-slate-700"
               >
                 <UserIcon className="h-3.5 w-3.5" /> Ingresar
               </button>
@@ -374,19 +370,21 @@ export function App() {
           onRetryAds={() => void loadMine()}
           onSaveProfile={saveProfile}
         />
-      ) : <main className="mx-auto max-w-6xl px-4 py-6">
-        {tab === 'mine' && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-xl font-extrabold text-slate-950">Mis avisos</h2>
-            <button type="button" onClick={() => setPublishOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-400 px-4 text-sm font-bold text-slate-950 hover:bg-amber-300">
+      ) : <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
+          <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
+            {tab === 'mine' ? 'Mis avisos' : typeFilter === 'offer' ? 'Ofertas' : typeFilter === 'need' ? 'Solicitudes' : 'Avisos en Ayacucho'}
+          </h2>
+          {tab === 'mine' && (
+            <button type="button" onClick={() => setPublishOpen(true)} className="pg-primary">
               <Plus aria-hidden="true" className="size-4" /> Publicar aviso
             </button>
-          </div>
-        )}
+          )}
+        </div>
         {(tab === 'explore' ? loading : myAdsStatus === 'loading') ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="h-52 animate-pulse rounded-2xl bg-slate-200/70" />
+              <div key={n} className="pg-surface h-64 animate-pulse bg-slate-100 motion-reduce:animate-none" />
             ))}
           </div>
         ) : tab === 'mine' && myAdsStatus === 'error' ? (
@@ -395,8 +393,9 @@ export function App() {
             <button type="button" onClick={() => void loadMine()} className="font-bold underline">Reintentar</button>
           </div>
         ) : displayedAds.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center">
-            <p className="text-sm font-semibold text-slate-700">
+          <div className="pg-surface border-dashed px-5 py-10 text-center">
+            <Megaphone aria-hidden="true" className="mx-auto mb-3 size-11 rounded-xl bg-amber-100 p-2.5 text-amber-800" />
+            <p className="text-base font-bold text-slate-900">
               {tab === 'mine'
                 ? 'Aún no has publicado avisos.'
                 : hasCatalogCriteria ? 'No encontramos avisos para esta búsqueda.' : 'Todavía no hay avisos disponibles.'}
@@ -419,37 +418,36 @@ export function App() {
             {displayedAds.map((ad) => (
               <article
                 key={ad.id}
-                onClick={() => setSelectedAd(ad)}
-                className={`group flex cursor-pointer flex-col justify-between rounded-2xl border bg-white p-4 shadow-2xs transition hover:-translate-y-0.5 hover:shadow-md ${
-                  ad.isFeatured ? 'border-amber-300 ring-1 ring-amber-200' : 'border-slate-200'
+                className={`pg-surface group relative flex flex-col overflow-hidden transition-shadow hover:shadow-md focus-within:ring-2 focus-within:ring-amber-600 ${
+                  ad.isFeatured ? 'border-amber-400' : ''
                 }`}
               >
-                <div>
-                  {ad.mediaUrls[0] && (
-                    <img
-                      src={ad.mediaUrls[0]}
-                      alt={ad.title}
-                      loading="lazy"
-                      className="mb-3 h-40 w-full rounded-xl object-cover"
-                    />
+                <div className="relative">
+                  {ad.mediaUrls[0] ? (
+                    <img src={ad.mediaUrls[0]} alt={ad.title} loading="lazy" className="aspect-video w-full bg-slate-100 object-cover" />
+                  ) : (
+                    <div className="grid aspect-video w-full place-items-center bg-linear-to-br from-slate-50 to-slate-200 text-slate-500">
+                      <Image aria-hidden="true" className="size-8" />
+                    </div>
                   )}
+                  {ad.isFeatured && (
+                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-200 px-2.5 py-1 text-xs font-bold text-amber-950 shadow-sm">
+                      <Flame aria-hidden="true" className="size-3.5" /> Destacado
+                    </span>
+                  )}
+                </div>
 
-                  <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-1 flex-col p-4 sm:p-5">
+                  <div className="mb-3 flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide ${
+                      className={`rounded-full px-2.5 py-1 text-xs font-bold ${
                         ad.type === 'offer'
                           ? 'bg-amber-100 text-amber-800'
                           : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
-                      {ad.type === 'offer' ? 'OFREZCO' : 'NECESITO'}
+                      {ad.type === 'offer' ? 'Ofrezco' : 'Necesito'}
                     </span>
-
-                    {ad.isFeatured && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-bold text-white">
-                        <Flame className="h-3 w-3" /> Destacado
-                      </span>
-                    )}
 
                     {ad.similarityScore !== undefined && (
                       <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">
@@ -459,28 +457,30 @@ export function App() {
 
                     {tab === 'mine' && (
                       <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                        {ad.status}
+                        {adStatusLabels[ad.status]}
                       </span>
                     )}
                   </div>
 
-                  <h3 className="line-clamp-2 text-base font-bold text-slate-900 group-hover:text-amber-700">
+                  <h3 className="line-clamp-2 wrap-anywhere text-lg font-extrabold tracking-tight text-slate-950 group-hover:text-amber-800">
                     {ad.title}
                   </h3>
-                  <p className="mt-1 line-clamp-2 text-xs text-slate-600">{ad.description}</p>
-                </div>
-
-                <div className="mt-4 flex items-end justify-between border-t border-slate-100 pt-3">
-                  <div>
-                    <p className="text-lg font-extrabold text-slate-900">
-                      S/ {ad.pricePen.toFixed(2)}
-                    </p>
-                    <p className="flex items-center gap-1 text-[11px] text-slate-500">
-                      <MapPin className="h-3 w-3 text-amber-600" />
-                      {ad.district} · {ad.category}
-                    </p>
+                  <p className="mt-1 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-slate-600">{ad.description}</p>
+                  <p className="mb-4 mt-3 flex items-center gap-1.5 text-xs text-slate-600">
+                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-amber-700" />
+                    <span>{ad.district} · {ad.category}</span>
+                  </p>
+                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <p className="text-xl font-extrabold tracking-tight text-slate-950">S/ {ad.pricePen.toFixed(2)}</p>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAd(ad)}
+                      aria-label={`Ver detalle de ${ad.title}`}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900 after:absolute after:inset-0 after:rounded-3xl group-hover:bg-amber-100"
+                    >
+                      Ver detalle <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                    </button>
                   </div>
-                  <span className="text-xs font-semibold text-amber-700">Ver detalle →</span>
                 </div>
               </article>
             ))}
@@ -528,7 +528,9 @@ export function App() {
         }}
       />
       <ChatModal ad={chatAd} currentUser={user} onClose={() => setChatAd(null)} />
-      <AdminDrawer open={adminOpen} onClose={() => setAdminOpen(false)} />
+      {adminOpen && user?.role === 'admin' && (
+        <AdminDrawer onClose={() => setAdminOpen(false)} onReviewed={() => void loadCatalog()} />
+      )}
     </div>
   );
 }

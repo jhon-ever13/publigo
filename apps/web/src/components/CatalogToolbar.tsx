@@ -22,7 +22,7 @@ const searchExamples = {
   need: 'Ej. busco cuarto, necesito un técnico…',
 };
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700';
-const fieldClass = 'mt-1.5 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900';
+const fieldClass = 'pg-field mt-1.5 block';
 
 interface CatalogToolbarProps {
   view: CatalogView;
@@ -44,8 +44,14 @@ export function CatalogToolbar({
   const filterCount = Number(Boolean(filters.district)) + Number(Boolean(filters.category));
 
   return (
-    <section aria-label="Buscar y explorar avisos" className="border-b border-slate-200 bg-white">
-      <div className="mx-auto max-w-6xl space-y-3 px-4 py-4 sm:py-5">
+    <section aria-label="Buscar y explorar avisos" className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 sm:pt-7">
+      {view !== 'mine' && (
+        <div className="pg-hero overflow-hidden rounded-t-3xl px-5 pb-6 pt-6 sm:px-8 sm:pb-8 sm:pt-8">
+          <h2 className="max-w-xl text-2xl font-extrabold tracking-tight sm:text-4xl">Encuentra lo que buscas en Ayacucho</h2>
+          <p className="mt-2 max-w-lg text-sm text-slate-200 sm:text-base">Explora ofertas locales o encuentra a personas que buscan lo que ofreces.</p>
+        </div>
+      )}
+      <div className={`pg-surface space-y-3 p-3 sm:p-5 ${view === 'mine' ? '' : 'rounded-t-none border-t-0'}`}>
         <div role="group" aria-label="Vista de avisos" className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1.5 sm:grid-cols-4">
           {views.map(({ value, label, icon: Icon, selected }) => (
             <button
@@ -87,7 +93,7 @@ export function CatalogToolbar({
                     <X aria-hidden="true" className="size-4" />
                   </button>
                 )}
-                <button type="submit" className={`min-h-11 shrink-0 rounded-xl bg-slate-900 px-3 text-sm font-bold text-white hover:bg-slate-700 sm:px-5 ${focusRing}`}>
+                <button type="submit" className="pg-primary shrink-0 px-3 sm:px-5">
                   Buscar
                 </button>
               </form>
