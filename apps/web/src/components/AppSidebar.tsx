@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Compass, Layers3, LogIn, Megaphone, Package, Plus, Search, Shield, UserRound, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Layers3, LogIn, Moon, Package, Plus, Search, Shield, UserRound, X } from 'lucide-react';
 import type { AdType, UserDTO } from '@anunciaedge/shared';
 
 const catalogViews = [
@@ -23,14 +23,47 @@ interface SidebarProps {
   onAdmin: () => void;
 }
 
-const navItem = 'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300';
-const selected = 'bg-white/10 text-white ring-1 ring-inset ring-white/15';
-const idle = 'text-slate-200';
+const navItem = 'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink';
+const selected = 'bg-accent-soft text-accent-ink';
+const idle = 'text-muted';
+const appearances = [
+  { value: 'system', label: 'Sistema' },
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
+] as const;
+type Appearance = (typeof appearances)[number]['value'];
 
 export function AppSidebar({
   section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onPublish, onAdmin,
 }: SidebarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [appearance, setAppearance] = useState<Appearance>(() => {
+    const preference = document.documentElement.dataset.themePreference;
+    return preference === 'light' || preference === 'dark' ? preference : 'system';
+  });
+
+  useEffect(() => {
+    const system = window.matchMedia('(prefers-color-scheme: dark)');
+    function applyAppearance() {
+      const dark = appearance === 'dark' || (appearance === 'system' && system.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+      if (themeColor) themeColor.content = dark ? '#111720' : '#f8f9fb';
+    }
+    applyAppearance();
+    if (appearance !== 'system') return;
+    system.addEventListener('change', applyAppearance);
+    return () => system.removeEventListener('change', applyAppearance);
+  }, [appearance]);
+
+  function changeAppearance(value: Appearance) {
+    setAppearance(value);
+    try {
+      localStorage.setItem('publigo-theme', value);
+    } catch {
+      // La preferencia sigue disponible mientras la aplicación esté abierta.
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -57,19 +90,16 @@ export function AppSidebar({
 
   function renderMenu(mobile: boolean) {
     return (
-      <div className="flex h-full flex-col overflow-y-auto bg-slate-950 px-4 pb-6 pt-5 text-white">
-        <div className="mb-7 flex items-center justify-between gap-2 px-1">
+      <div className="flex h-full flex-col overflow-y-auto bg-canvas px-3 pb-4 pt-4 text-ink">
+        <div className="mb-5 flex items-center justify-between gap-2 px-2">
           <button type="button" onClick={() => navigate(() => onExplore(''))} aria-label="PubliGo, explorar avisos" className="flex min-w-0 items-center gap-3 rounded-xl text-left">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-400 text-slate-950">
-              <Megaphone aria-hidden="true" className="size-5" />
-            </span>
             <span className="min-w-0">
-              <span className="block text-xl font-extrabold tracking-tight">PubliGo</span>
-              <span className="block text-xs font-medium text-slate-400">Ayacucho, Perú</span>
+              <span className="block text-lg font-extrabold tracking-tight">PubliGo<span className="text-accent-ink">.</span></span>
+              <span className="block text-xs font-medium text-quiet">Ayacucho</span>
             </span>
           </button>
           {mobile && (
-            <button type="button" autoFocus onClick={() => dialogRef.current?.close()} aria-label="Cerrar menú" className="grid size-11 shrink-0 place-items-center rounded-xl text-slate-300 hover:bg-white/10">
+            <button type="button" autoFocus onClick={() => dialogRef.current?.close()} aria-label="Cerrar menú" className="pg-close">
               <X aria-hidden="true" className="size-5" />
             </button>
           )}
@@ -80,16 +110,14 @@ export function AppSidebar({
             <Plus aria-hidden="true" className="size-5" /> Publicar aviso
           </button>
           <div className="space-y-1">
-            <button type="button" onClick={() => navigate(() => onExplore(''))} className={`${navItem} ${section === 'explore' ? selected : idle}`}>
-              <Compass aria-hidden="true" className="size-5 shrink-0" /> Explorar
-            </button>
-            <ul className="ml-5 space-y-0.5 border-l border-slate-700 pl-3">
+            <p className="px-3 text-xs font-bold text-quiet">Explorar</p>
+            <ul className="space-y-0.5">
               {catalogViews.map(({ id, label, icon: Icon }) => {
                 const active = section === 'explore' && catalogView === id;
                 return (
                   <li key={id}>
                     <button type="button" onClick={() => navigate(() => onExplore(id))} aria-current={active ? 'page' : undefined}
-                      className={`${navItem} ${active ? 'bg-amber-400/15 font-bold text-amber-200' : idle}`}>
+                      className={`${navItem} ${active ? selected : idle}`}>
                       <Icon aria-hidden="true" className="size-4 shrink-0" /> {label}
                     </button>
                   </li>
@@ -97,7 +125,7 @@ export function AppSidebar({
               })}
             </ul>
           </div>
-          <div className="space-y-1 border-t border-slate-800 pt-4">
+          <div className="space-y-1 border-t border-line pt-3">
             <button type="button" onClick={() => navigate(onAccount)} aria-current={section === 'account' ? 'page' : undefined} className={`${navItem} ${section === 'account' || section === 'boost' ? selected : idle}`}>
               {user ? <UserRound aria-hidden="true" className="size-5 shrink-0" /> : <LogIn aria-hidden="true" className="size-5 shrink-0" />}
               {user ? 'Mi cuenta' : 'Iniciar sesión'}
@@ -114,13 +142,21 @@ export function AppSidebar({
             )}
           </div>
         </nav>
+        <label className="mt-auto flex items-center gap-2 border-t border-line px-2 pt-3 text-xs font-semibold text-muted">
+          <Moon aria-hidden="true" className="size-4 shrink-0" />
+          Apariencia
+          <select value={appearance} onChange={(event) => changeAppearance(event.target.value as Appearance)}
+            className="ml-auto min-h-10 rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent-ink">
+            {appearances.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
       </div>
     );
   }
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-800 lg:block">{renderMenu(false)}</aside>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line lg:block">{renderMenu(false)}</aside>
       <dialog
         id="publigo-navigation"
         ref={dialogRef}
@@ -129,7 +165,7 @@ export function AppSidebar({
         onClick={(event) => {
           if (event.target === event.currentTarget) dialogRef.current?.close();
         }}
-        className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-[calc(100%_-_2rem)] max-w-80 border-0 p-0 backdrop:bg-slate-950/60 lg:hidden"
+        className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-[calc(100%_-_2rem)] max-w-80 border-0 p-0 backdrop:bg-black/60 lg:hidden"
       >
         {renderMenu(true)}
       </dialog>

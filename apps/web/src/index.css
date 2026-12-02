@@ -1,15 +1,98 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-canvas: var(--pg-canvas);
+  --color-surface: var(--pg-surface);
+  --color-subtle: var(--pg-subtle);
+  --color-raised: var(--pg-raised);
+  --color-line: var(--pg-line);
+  --color-line-strong: var(--pg-line-strong);
+  --color-ink: var(--pg-ink);
+  --color-muted: var(--pg-muted);
+  --color-quiet: var(--pg-quiet);
+  --color-strong: var(--pg-strong);
+  --color-on-strong: var(--pg-on-strong);
+  --color-accent-soft: var(--pg-accent-soft);
+  --color-accent-line: var(--pg-accent-line);
+  --color-accent-ink: var(--pg-accent-ink);
+  --color-success-soft: var(--pg-success-soft);
+  --color-success-line: var(--pg-success-line);
+  --color-success-ink: var(--pg-success-ink);
+  --color-match-soft: var(--pg-match-soft);
+  --color-match-line: var(--pg-match-line);
+  --color-match-ink: var(--pg-match-ink);
+  --color-danger-soft: var(--pg-danger-soft);
+  --color-danger-line: var(--pg-danger-line);
+  --color-danger-ink: var(--pg-danger-ink);
+  --color-info-soft: var(--pg-info-soft);
+  --color-info-line: var(--pg-info-line);
+  --color-info-ink: var(--pg-info-ink);
+}
+
 @layer base {
   :root {
-    --pg-navy: #132745;
-    --pg-navy-light: #39577d;
-    --pg-page: #f8fafc;
+    color-scheme: light;
+    --pg-canvas: #f8f9fb;
+    --pg-surface: #ffffff;
+    --pg-subtle: #f2f4f7;
+    --pg-raised: #e9edf2;
+    --pg-line: #e0e5eb;
+    --pg-line-strong: #c4cbd6;
+    --pg-ink: #172235;
+    --pg-muted: #46566b;
+    --pg-quiet: #58677a;
+    --pg-strong: #22334c;
+    --pg-on-strong: #ffffff;
+    --pg-accent-soft: #fff7e5;
+    --pg-accent-line: #e5c583;
+    --pg-accent-ink: #81500e;
+    --pg-success-soft: #eaf7ef;
+    --pg-success-line: #abd5ba;
+    --pg-success-ink: #235e42;
+    --pg-match-soft: #f1edf9;
+    --pg-match-line: #cbbde6;
+    --pg-match-ink: #65478c;
+    --pg-danger-soft: #fceef0;
+    --pg-danger-line: #e8b9c0;
+    --pg-danger-ink: #8f3146;
+    --pg-info-soft: #e9f5f3;
+    --pg-info-line: #afd2cd;
+    --pg-info-ink: #315e59;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --pg-canvas: #111720;
+    --pg-surface: #171f2b;
+    --pg-subtle: #1c2634;
+    --pg-raised: #273447;
+    --pg-line: #303e51;
+    --pg-line-strong: #485970;
+    --pg-ink: #eef3fa;
+    --pg-muted: #c1cddc;
+    --pg-quiet: #a4b2c5;
+    --pg-strong: #cbd8eb;
+    --pg-on-strong: #142033;
+    --pg-accent-soft: #302518;
+    --pg-accent-line: #624a25;
+    --pg-accent-ink: #edc47d;
+    --pg-success-soft: #172b23;
+    --pg-success-line: #365b48;
+    --pg-success-ink: #94d2ad;
+    --pg-match-soft: #272133;
+    --pg-match-line: #514366;
+    --pg-match-ink: #cdb9ed;
+    --pg-danger-soft: #302025;
+    --pg-danger-line: #694149;
+    --pg-danger-ink: #f0a8b7;
+    --pg-info-soft: #192c2b;
+    --pg-info-line: #3b5d59;
+    --pg-info-ink: #9fd2cc;
   }
 
   body {
     font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
-    background-color: var(--pg-page);
+    @apply bg-canvas text-ink;
   }
 
   html:has(#publigo-navigation[open]) {
@@ -19,25 +102,23 @@
 
 @layer components {
   .pg-hero {
-    background-color: var(--pg-navy);
-    background-image: radial-gradient(ellipse at top right, var(--pg-navy-light), transparent 70%);
-    @apply text-white;
+    @apply bg-subtle text-ink;
   }
 
   .pg-surface {
-    @apply rounded-3xl border border-slate-200 bg-white shadow-sm;
+    @apply rounded-2xl border border-line bg-surface;
   }
 
   .pg-primary {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:opacity-60;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:opacity-60;
   }
 
   .pg-field {
-    @apply min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-base text-slate-950 focus:border-amber-600 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-amber-200 sm:text-sm;
+    @apply min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-base text-ink focus:border-accent-ink focus:outline-hidden focus:ring-2 focus:ring-accent-line sm:text-sm;
   }
 
   .pg-close {
-    @apply grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-700 transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600;
+    @apply grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink;
   }
 }
 

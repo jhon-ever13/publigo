@@ -11,11 +11,11 @@ export function PhoneField({ value, onChange, required = false }: PhoneFieldProp
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-slate-800">
-        Celular de contacto{required && <span className="ml-1 text-xs font-normal text-slate-500">(obligatorio)</span>}
+      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-ink">
+        Celular de contacto{required && <span className="ml-1 text-xs font-normal text-quiet">(obligatorio)</span>}
       </label>
-      <div className="flex overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-amber-600 focus-within:ring-2 focus-within:ring-amber-200">
-        <span className="grid place-items-center border-r border-slate-200 bg-slate-100 px-3 text-sm font-semibold text-slate-700">+51</span>
+      <div className="flex overflow-hidden rounded-xl border border-line-strong bg-surface focus-within:border-amber-600 focus-within:ring-2 focus-within:ring-amber-200">
+        <span className="grid place-items-center border-r border-line bg-subtle px-3 text-sm font-semibold text-muted">+51</span>
         <input
           id={id}
           type="tel"
@@ -27,10 +27,10 @@ export function PhoneField({ value, onChange, required = false }: PhoneFieldProp
           maxLength={9}
           required={required}
           aria-describedby={`${id}-hint`}
-          className="min-h-11 min-w-0 flex-1 px-3 text-base text-slate-900 outline-none"
+          className="min-h-11 min-w-0 flex-1 px-3 text-base text-ink outline-none"
         />
       </div>
-      <p id={`${id}-hint`} className="mt-1.5 text-xs text-slate-600">Escribe 9 dígitos, empezando por 9.</p>
+      <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">Escribe 9 dígitos, empezando por 9.</p>
     </div>
   );
 }

@@ -48,12 +48,12 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
       <div className="pg-surface max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto p-5 shadow-2xl sm:p-6">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <User aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-amber-100 p-2.5 text-amber-900" />
-            <h2 className="text-xl font-extrabold tracking-tight text-slate-950">
+            <User aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-accent-soft p-2.5 text-accent-ink" />
+            <h2 className="text-xl font-extrabold tracking-tight text-ink">
               {mode === 'register' ? 'Crear cuenta' : 'Iniciar sesión'}
             </h2>
           </div>
@@ -70,18 +70,18 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           </button>
         </div>
 
-        <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-medium">
+        <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-subtle p-1 text-sm font-medium">
           <button
             type="button"
             onClick={() => setMode('register')}
-            className={`rounded-lg py-2 transition ${mode === 'register' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+            className={`rounded-lg py-2 transition ${mode === 'register' ? 'bg-surface text-ink shadow-xs' : 'text-muted'}`}
           >
             Registrarme
           </button>
           <button
             type="button"
             onClick={() => setMode('login')}
-            className={`rounded-lg py-2 transition ${mode === 'login' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
+            className={`rounded-lg py-2 transition ${mode === 'login' ? 'bg-surface text-ink shadow-xs' : 'text-muted'}`}
           >
             Ya tengo cuenta
           </button>
@@ -91,15 +91,15 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           {mode === 'register' && (
             <>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">Perfil</label>
+                <label className="mb-1 block text-xs font-semibold text-muted">Perfil</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setRole('mype')}
                     className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
                       role === 'mype'
-                        ? 'border-amber-500 bg-amber-50 text-amber-800'
-                        : 'border-slate-200 text-slate-600'
+                        ? 'border-amber-500 bg-accent-soft text-accent-ink'
+                        : 'border-line text-muted'
                     }`}
                   >
                     <Building2 className="h-4 w-4" />
@@ -110,8 +110,8 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
                     onClick={() => setRole('client')}
                     className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold ${
                       role === 'client'
-                        ? 'border-amber-500 bg-amber-50 text-amber-800'
-                        : 'border-slate-200 text-slate-600'
+                        ? 'border-amber-500 bg-accent-soft text-accent-ink'
+                        : 'border-line text-muted'
                     }`}
                   >
                     <User className="h-4 w-4" />
@@ -121,7 +121,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
 
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                <label className="mb-1 block text-xs font-semibold text-muted">
                   Nombre o negocio
                 </label>
                 <input
@@ -134,7 +134,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                <label className="mb-1 block text-xs font-semibold text-muted">
                   Distrito en Ayacucho
                 </label>
                 <select
@@ -151,13 +151,13 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
               </div>
               <div>
                 <PhoneField value={phone} onChange={setPhone} required />
-                <p className="mt-1 text-xs text-slate-600">En esta vista previa se borra al cerrar sesión o recargar la página.</p>
+                <p className="mt-1 text-xs text-muted">En esta vista previa se borra al cerrar sesión o recargar la página.</p>
               </div>
             </>
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Correo</label>
+            <label className="mb-1 block text-xs font-semibold text-muted">Correo</label>
             <input
               type="email"
               required
@@ -169,7 +169,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Contraseña</label>
+            <label className="mb-1 block text-xs font-semibold text-muted">Contraseña</label>
             <input
               type="password"
               required
@@ -184,7 +184,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           {mode === 'register' && <TurnstileWidget onVerify={setTurnstileToken} />}
 
           {error && (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            <p className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-medium text-danger-ink">
               {error}
             </p>
           )}

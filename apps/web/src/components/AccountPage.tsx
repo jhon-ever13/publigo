@@ -39,9 +39,9 @@ export function AccountPage({
     .map((part) => Array.from(part)[0] ?? '').join('').toLocaleUpperCase('es-PE');
   const createdAt = new Date(user.createdAt.replace(' ', 'T'));
   const metrics = [
-    { label: 'Publicaciones', value: ads.length, icon: LayoutList, color: 'bg-slate-100 text-slate-700' },
-    { label: 'Activos', value: ads.filter((ad) => ad.status === 'active').length, icon: CircleCheck, color: 'bg-emerald-50 text-emerald-800' },
-    { label: 'En revisión', value: ads.filter((ad) => ad.status === 'pending').length, icon: Clock3, color: 'bg-amber-50 text-amber-900' },
+    { label: 'Publicaciones', value: ads.length, icon: LayoutList, color: 'bg-subtle text-muted' },
+    { label: 'Activos', value: ads.filter((ad) => ad.status === 'active').length, icon: CircleCheck, color: 'bg-success-soft text-success-ink' },
+    { label: 'En revisión', value: ads.filter((ad) => ad.status === 'pending').length, icon: Clock3, color: 'bg-accent-soft text-accent-ink' },
   ];
 
   function startEditing() {
@@ -71,20 +71,20 @@ export function AccountPage({
 
   return (
     <main className="mx-auto max-w-5xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8">
-      <button type="button" onClick={onExplore} className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-slate-600 hover:text-slate-950">
+      <button type="button" onClick={onExplore} className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-muted hover:text-ink">
         <ArrowLeft aria-hidden="true" className="size-4" /> Volver a explorar
       </button>
-      <h2 className="mb-5 text-3xl font-extrabold tracking-tight text-slate-950">Mi cuenta</h2>
+      <h2 className="mb-5 text-3xl font-extrabold tracking-tight text-ink">Mi cuenta</h2>
 
       <section aria-labelledby="account-name" className="pg-surface overflow-hidden">
         <div className="pg-hero p-5 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-5">
             <div className="flex min-w-0 items-center gap-3 sm:gap-5">
-              <div aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-amber-200 text-xl font-extrabold text-slate-950 sm:size-20 sm:text-3xl">{initials}</div>
+              <div aria-hidden="true" className="grid size-14 shrink-0 place-items-center rounded-2xl bg-accent-soft text-xl font-extrabold text-ink sm:size-20 sm:text-3xl">{initials}</div>
               <div className="min-w-0">
-                <p className="mb-1 text-xs font-bold text-amber-200">{accountLabels[user.role]}</p>
+                <p className="mb-1 text-xs font-semibold text-muted">{accountLabels[user.role]}</p>
                 <h3 id="account-name" className="wrap-anywhere text-xl font-extrabold tracking-tight sm:text-3xl">{user.name}</h3>
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-200"><MapPin aria-hidden="true" className="size-4 shrink-0" /> {user.district}, Ayacucho</p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><MapPin aria-hidden="true" className="size-4 shrink-0" /> {user.district}, Ayacucho</p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -92,7 +92,7 @@ export function AccountPage({
                 <LayoutList aria-hidden="true" className="size-4" /> Mis publicaciones
               </button>
               {!editing && (
-                <button type="button" onClick={startEditing} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-slate-900 hover:bg-amber-100">
+                <button type="button" onClick={startEditing} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-surface px-4 text-sm font-bold text-ink hover:bg-accent-soft">
                   <Pencil aria-hidden="true" className="size-4" /> Editar perfil
                 </button>
               )}
@@ -101,32 +101,32 @@ export function AccountPage({
         </div>
         {editing ? (
           <form onSubmit={saveProfile} className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
-            <label className="text-sm font-semibold text-slate-800">
+            <label className="text-sm font-semibold text-ink">
               Nombre
               <input autoFocus className={fieldClass} value={name} onChange={(event) => setName(event.target.value)} required minLength={2} maxLength={80} disabled={saving} />
             </label>
-            <label className="text-sm font-semibold text-slate-800">
+            <label className="text-sm font-semibold text-ink">
               Distrito
               <select className={fieldClass} value={district} onChange={(event) => setDistrict(event.target.value as UserDTO['district'])} disabled={saving}>
                 {AYACUCHO_DISTRICTS.map((option) => <option key={option}>{option}</option>)}
               </select>
             </label>
-            {error && <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{error}</p>}
+            {error && <p role="alert" className="text-sm text-danger-ink sm:col-span-2">{error}</p>}
             <div className="flex flex-wrap gap-2 sm:col-span-2">
-              <button type="submit" disabled={saving} className="min-h-11 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-700 disabled:opacity-60">{saving ? 'Guardando…' : 'Guardar cambios'}</button>
-              <button type="button" disabled={saving} onClick={() => setEditing(false)} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60">Cancelar</button>
+              <button type="submit" disabled={saving} className="min-h-11 rounded-xl bg-strong px-4 text-sm font-bold text-on-strong hover:bg-strong/85 disabled:opacity-60">{saving ? 'Guardando…' : 'Guardar cambios'}</button>
+              <button type="button" disabled={saving} onClick={() => setEditing(false)} className="min-h-11 rounded-xl px-4 text-sm font-bold text-muted hover:bg-subtle disabled:opacity-60">Cancelar</button>
             </div>
           </form>
         ) : (
           <dl className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
             <div className="min-w-0">
-              <dt className="flex items-center gap-2 text-xs font-semibold text-slate-500"><Mail aria-hidden="true" className="size-4" /> Correo electrónico</dt>
-              <dd className="mt-1 wrap-anywhere text-sm font-semibold text-slate-900">{user.email}</dd>
+              <dt className="flex items-center gap-2 text-xs font-semibold text-quiet"><Mail aria-hidden="true" className="size-4" /> Correo electrónico</dt>
+              <dd className="mt-1 wrap-anywhere text-sm font-semibold text-ink">{user.email}</dd>
             </div>
             {!Number.isNaN(createdAt.getTime()) && (
               <div>
-                <dt className="flex items-center gap-2 text-xs font-semibold text-slate-500"><CalendarDays aria-hidden="true" className="size-4" /> Cuenta creada en</dt>
-                <dd className="mt-1 text-sm font-semibold text-slate-900">{localDate.format(createdAt)}</dd>
+                <dt className="flex items-center gap-2 text-xs font-semibold text-quiet"><CalendarDays aria-hidden="true" className="size-4" /> Cuenta creada en</dt>
+                <dd className="mt-1 text-sm font-semibold text-ink">{localDate.format(createdAt)}</dd>
               </div>
             )}
           </dl>
@@ -135,39 +135,39 @@ export function AccountPage({
 
       <div className="mt-5 grid gap-5 md:grid-cols-2">
         <section aria-labelledby="account-contact" className="pg-surface p-5 sm:p-6">
-          <h3 id="account-contact" className="flex items-center gap-2 text-lg font-extrabold text-slate-950">
-            <Smartphone aria-hidden="true" className="size-5 text-amber-700" /> Contacto para tus avisos
+          <h3 id="account-contact" className="flex items-center gap-2 text-lg font-extrabold text-ink">
+            <Smartphone aria-hidden="true" className="size-5 text-accent-ink" /> Contacto para tus avisos
           </h3>
-          <p className="mb-4 mt-1 text-sm text-slate-600">El celular solo se muestra en esta vista previa y se borra al recargar la página.</p>
+          <p className="mb-4 mt-1 text-sm text-muted">El celular solo se muestra en esta vista previa y se borra al recargar la página.</p>
           <PhoneField value={phone} onChange={onPhoneChange} />
         </section>
 
-        <section aria-labelledby="account-boost" className="pg-surface flex flex-col items-start border-amber-200 bg-amber-50 p-5 sm:p-6">
-          <h3 id="account-boost" className="flex items-center gap-2 text-lg font-extrabold text-slate-950">
-            <Zap aria-hidden="true" className="size-5 text-amber-700" /> PubliGo Boost
+        <section aria-labelledby="account-boost" className="pg-surface flex flex-col items-start border-accent-line bg-accent-soft p-5 sm:p-6">
+          <h3 id="account-boost" className="flex items-center gap-2 text-lg font-extrabold text-ink">
+            <Zap aria-hidden="true" className="size-5 text-accent-ink" /> PubliGo Boost
           </h3>
-          <p className="mb-4 mt-1 text-sm text-slate-700">Consulta cómo se verá la recarga para destacar tus avisos.</p>
-          <button type="button" onClick={onOpenBoost} className="mt-auto inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-700">
+          <p className="mb-4 mt-1 text-sm text-muted">Consulta cómo se verá la recarga para destacar tus avisos.</p>
+          <button type="button" onClick={onOpenBoost} className="mt-auto inline-flex min-h-11 items-center gap-2 rounded-xl bg-strong px-4 text-sm font-bold text-on-strong hover:bg-strong/85">
             Ver recarga <ArrowRight aria-hidden="true" className="size-4" />
           </button>
         </section>
       </div>
 
       <section aria-labelledby="account-activity" className="pg-surface mt-5 p-5 sm:p-6">
-        <h3 id="account-activity" className="text-lg font-extrabold text-slate-950">Actividad de tus publicaciones</h3>
-        {adsStatus === 'loading' && <p role="status" className="my-2 text-sm text-slate-600">Cargando tus avisos…</p>}
+        <h3 id="account-activity" className="text-lg font-extrabold text-ink">Actividad de tus publicaciones</h3>
+        {adsStatus === 'loading' && <p role="status" className="my-2 text-sm text-muted">Cargando tus avisos…</p>}
         {adsStatus === 'error' && (
-          <p role="status" className="my-2 text-sm text-slate-700">
+          <p role="status" className="my-2 text-sm text-muted">
             No se pudieron cargar los avisos.{' '}
             <button type="button" onClick={onRetryAds} className="min-h-11 font-bold underline">Reintentar</button>
           </p>
         )}
         <dl className="mt-2 grid grid-cols-3 gap-2 sm:gap-4">
           {metrics.map(({ label, value, icon: Icon, color }) => (
-            <div key={label} className="flex min-w-0 flex-col rounded-2xl border border-slate-100 bg-slate-50 p-2.5 sm:p-4">
+            <div key={label} className="flex min-w-0 flex-col rounded-2xl border border-line bg-canvas p-2.5 sm:p-4">
               <Icon aria-hidden="true" className={`mb-2 size-8 rounded-lg p-2 ${color}`} />
-              <dt className="order-last mt-1 text-xs font-semibold text-slate-600 sm:text-sm">{label}</dt>
-              <dd className="text-2xl font-extrabold tabular-nums text-slate-950">{adsStatus === 'ready' ? value : '—'}</dd>
+              <dt className="order-last mt-1 text-xs font-semibold text-muted sm:text-sm">{label}</dt>
+              <dd className="text-2xl font-extrabold tabular-nums text-ink">{adsStatus === 'ready' ? value : '—'}</dd>
             </div>
           ))}
         </dl>
@@ -177,7 +177,7 @@ export function AccountPage({
       </section>
 
       <div className="mt-5 flex justify-end">
-        <button type="button" onClick={onLogout} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-rose-200 bg-white px-4 text-sm font-bold text-rose-700 hover:bg-rose-50">
+        <button type="button" onClick={onLogout} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-danger-line bg-surface px-4 text-sm font-bold text-danger-ink hover:bg-danger-soft">
           <LogOut aria-hidden="true" className="size-4" /> Cerrar sesión
         </button>
       </div>

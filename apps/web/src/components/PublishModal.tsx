@@ -125,16 +125,16 @@ export function PublishModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4">
       <div className="pg-surface max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-b-none p-5 shadow-2xl sm:rounded-b-3xl sm:p-6">
         <div className="mb-5 flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <Megaphone aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-amber-100 p-2.5 text-amber-900" />
+            <Megaphone aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-accent-soft p-2.5 text-accent-ink" />
             <div>
-              <h2 className="text-xl font-extrabold tracking-tight text-slate-950">
+              <h2 className="text-xl font-extrabold tracking-tight text-ink">
                 {choosingType ? 'Publicar aviso' : type === 'offer' ? 'Publicar una oferta' : 'Publicar una solicitud'}
               </h2>
-              <p className="mt-1 text-sm text-slate-600">{choosingType ? 'Elige qué quieres publicar.' : type === 'offer' ? 'Describe lo que ofreces y cuánto cuesta.' : 'Explica qué buscas y qué presupuesto tienes.'}</p>
+              <p className="mt-1 text-sm text-muted">{choosingType ? 'Elige qué quieres publicar.' : type === 'offer' ? 'Describe lo que ofreces y cuánto cuesta.' : 'Explica qué buscas y qué presupuesto tienes.'}</p>
             </div>
           </div>
           <button
@@ -153,7 +153,7 @@ export function PublishModal({
             <button
               type="button"
               onClick={() => { setType('offer'); setChoosingType(false); }}
-              className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left text-amber-950 hover:bg-amber-100"
+              className="rounded-2xl border border-accent-line bg-accent-soft p-4 text-left text-accent-ink hover:bg-accent-soft"
             >
               <Package aria-hidden="true" className="mb-2 size-5" />
               <span className="block text-base font-extrabold">Quiero ofrecer</span>
@@ -162,7 +162,7 @@ export function PublishModal({
             <button
               type="button"
               onClick={() => { setType('need'); setChoosingType(false); }}
-              className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-left text-emerald-950 hover:bg-emerald-100"
+              className="rounded-2xl border border-success-line bg-success-soft p-4 text-left text-success-ink hover:bg-success-soft"
             >
               <Search aria-hidden="true" className="mb-2 size-5" />
               <span className="block text-base font-extrabold">Quiero solicitar</span>
@@ -171,17 +171,17 @@ export function PublishModal({
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
-          <button type="button" disabled={submitting || enhancing} onClick={() => { setChoosingType(true); setError(null); setTurnstileToken(''); }} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-950">
+          <button type="button" disabled={submitting || enhancing} onClick={() => { setChoosingType(true); setError(null); setTurnstileToken(''); }} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted hover:text-ink">
             <ArrowLeft aria-hidden="true" className="size-4" /> Cambiar tipo de aviso
           </button>
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <label htmlFor="publish-title" className="text-xs font-semibold text-slate-600">{type === 'offer' ? '¿Qué ofreces?' : '¿Qué buscas?'}</label>
+              <label htmlFor="publish-title" className="text-xs font-semibold text-muted">{type === 'offer' ? '¿Qué ofreces?' : '¿Qué buscas?'}</label>
               <button
                 type="button"
                 onClick={handleEnhanceWithAI}
                 disabled={enhancing || submitting || !turnstileToken}
-                className="inline-flex items-center gap-1 rounded-lg bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg bg-match-soft px-2.5 py-1 text-xs font-semibold text-match-ink hover:bg-match-soft disabled:opacity-50"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {enhancing ? 'Mejorando…' : 'Mejorar con IA'}
@@ -205,7 +205,7 @@ export function PublishModal({
           </div>
 
           <div>
-            <label htmlFor="publish-description" className="mb-1 block text-xs font-semibold text-slate-600">{type === 'offer' ? 'Detalles de la oferta' : 'Requisitos de la solicitud'}</label>
+            <label htmlFor="publish-description" className="mb-1 block text-xs font-semibold text-muted">{type === 'offer' ? 'Detalles de la oferta' : 'Requisitos de la solicitud'}</label>
             <textarea
               id="publish-description"
               required
@@ -221,7 +221,7 @@ export function PublishModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label htmlFor="publish-category" className="mb-1 block text-xs font-semibold text-slate-600">Categoría</label>
+              <label htmlFor="publish-category" className="mb-1 block text-xs font-semibold text-muted">Categoría</label>
               <select
                 id="publish-category"
                 required
@@ -239,7 +239,7 @@ export function PublishModal({
             </div>
 
             <div>
-              <label htmlFor="publish-district" className="mb-1 block text-xs font-semibold text-slate-600">Distrito</label>
+              <label htmlFor="publish-district" className="mb-1 block text-xs font-semibold text-muted">Distrito</label>
               <select
                 id="publish-district"
                 value={district}
@@ -255,7 +255,7 @@ export function PublishModal({
             </div>
 
             <div>
-              <label htmlFor="publish-price" className="mb-1 block text-xs font-semibold text-slate-600">
+              <label htmlFor="publish-price" className="mb-1 block text-xs font-semibold text-muted">
                 {type === 'offer' ? 'Precio (S/)' : 'Presupuesto (S/)'}
               </label>
               <input
@@ -273,11 +273,11 @@ export function PublishModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
+            <label className="mb-1 block text-xs font-semibold text-muted">
               {type === 'offer' ? 'Fotos de la oferta' : 'Fotos de referencia'} (hasta {MAX_AD_IMAGES})
             </label>
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs font-medium text-slate-600 hover:border-amber-500">
-              <Upload className="h-4 w-4 text-amber-600" />
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong bg-canvas px-4 py-3 text-xs font-medium text-muted hover:border-amber-500">
+              <Upload className="h-4 w-4 text-accent-ink" />
               {files.length > 0
                 ? `${files.length} imagen(es) listas en formato optimizado`
                 : 'Seleccionar fotos desde tu celular o PC'}
@@ -291,20 +291,20 @@ export function PublishModal({
             </label>
           </div>
 
-          <section aria-labelledby="publish-contact" className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <h3 id="publish-contact" className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <MessageCircle aria-hidden="true" className="size-4 text-amber-700" /> Contacto del aviso
+          <section aria-labelledby="publish-contact" className="rounded-2xl border border-line bg-canvas p-4">
+            <h3 id="publish-contact" className="flex items-center gap-2 text-sm font-bold text-ink">
+              <MessageCircle aria-hidden="true" className="size-4 text-accent-ink" /> Contacto del aviso
             </h3>
-            <p className="mt-1 text-xs text-slate-700">Las personas interesadas podrán escribirte por el chat de la aplicación.</p>
+            <p className="mt-1 text-xs text-muted">Las personas interesadas podrán escribirte por el chat de la aplicación.</p>
             {/^9[0-9]{8}$/.test(contactPhone) && (
-              <p className="mt-2 text-xs text-slate-600">Vista previa privada del celular <span className="font-semibold">+51 {contactPhone}</span></p>
+              <p className="mt-2 text-xs text-muted">Vista previa privada del celular <span className="font-semibold">+51 {contactPhone}</span></p>
             )}
           </section>
 
           <TurnstileWidget key={verificationAttempt} onVerify={setTurnstileToken} />
 
           {error && (
-            <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            <p className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-medium text-danger-ink">
               {error}
             </p>
           )}

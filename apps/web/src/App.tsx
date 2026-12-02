@@ -5,7 +5,6 @@ import {
   Flame,
   Image,
   MapPin,
-  Megaphone,
   Menu,
   MessageCircle,
   Plus,
@@ -269,7 +268,7 @@ export function App() {
   const sectionTitles = { explore: 'Explorar avisos', account: 'Mi cuenta', mine: 'Mis publicaciones', boost: 'PubliGo Boost' };
 
   return (
-    <div className="min-h-dvh pb-16 lg:pl-64">
+    <div className="min-h-dvh pb-12 lg:pl-60">
       <AppSidebar
         section={tab}
         catalogView={typeFilter}
@@ -282,8 +281,8 @@ export function App() {
         onPublish={startPublishing}
         onAdmin={() => setAdminOpen(true)}
       />
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="relative mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface">
+        <div className="relative mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -291,11 +290,11 @@ export function App() {
               aria-expanded={mobileMenuOpen}
               aria-controls="publigo-navigation"
               onClick={() => { setShowAlerts(false); setMobileMenuOpen(true); }}
-              className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-950 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 lg:hidden"
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-ink hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 lg:hidden"
             >
               <Menu aria-hidden="true" className="size-5" />
             </button>
-            <h1 className="truncate text-sm font-extrabold tracking-tight text-slate-950 sm:text-base">
+            <h1 className="truncate text-sm font-extrabold tracking-tight text-ink sm:text-base">
               <span className="lg:hidden">PubliGo</span>
               <span className="hidden lg:inline">{sectionTitles[tab]}</span>
             </h1>
@@ -310,30 +309,30 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setShowAlerts((v) => !v)}
-                  className="relative grid size-10 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-amber-700"
+                  className="relative grid size-10 place-items-center rounded-xl bg-subtle text-muted hover:bg-raised focus-visible:outline-2 focus-visible:outline-amber-700"
                   aria-label="Alertas de coincidencia IA"
                   aria-expanded={showAlerts}
                 >
                   <Bell className="h-4 w-4" />
                   {alerts.length > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-white">
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-success-soft px-1 text-[10px] font-bold text-success-ink ring-1 ring-success-line">
                       {alerts.length}
                     </span>
                   )}
                 </button>
                 {showAlerts && (
-                  <div className="pg-surface absolute inset-x-4 top-full mt-2 p-4 text-slate-900 shadow-xl sm:left-auto sm:right-6 sm:w-80">
-                    <p className="mb-2 text-sm font-bold text-slate-950">Alertas de coincidencias</p>
+                  <div className="pg-surface absolute inset-x-4 top-full mt-2 p-4 text-ink shadow-xl sm:left-auto sm:right-6 sm:w-80">
+                    <p className="mb-2 text-sm font-bold text-ink">Alertas de coincidencias</p>
                     {alerts.length === 0 ? (
-                      <p className="text-xs text-slate-500">Sin coincidencias recientes.</p>
+                      <p className="text-xs text-quiet">Sin coincidencias recientes.</p>
                     ) : (
                       <div className="max-h-64 space-y-2 overflow-y-auto">
                         {alerts.map((a) => (
-                          <button key={a.id} type="button" onClick={() => void openAlert(a.matchedAdId)} className="block w-full rounded-xl bg-slate-50 p-2.5 text-left text-xs hover:bg-violet-50 focus-visible:outline-2 focus-visible:outline-violet-700">
-                            <p className="font-semibold text-slate-900">{a.matchedTitle}</p>
-                            <p className="text-[11px] text-slate-500">
+                          <button key={a.id} type="button" onClick={() => void openAlert(a.matchedAdId)} className="block w-full rounded-xl bg-canvas p-2.5 text-left text-xs hover:bg-match-soft focus-visible:outline-2 focus-visible:outline-violet-700">
+                            <p className="font-semibold text-ink">{a.matchedTitle}</p>
+                            <p className="text-[11px] text-quiet">
                               {a.matchedType === 'offer' ? 'Oferta' : 'Solicitud'} · {a.district} · S/ {a.pricePen.toFixed(2)} ·{' '}
-                              <span className="font-bold text-violet-700">
+                              <span className="font-bold text-match-ink">
                                 {Math.round(a.score * 100)}% de coincidencia
                               </span>
                             </p>
@@ -370,7 +369,7 @@ export function App() {
 
       {/* Toast flotante */}
       {toast && (
-        <div role="status" className="fixed bottom-4 right-4 z-50 max-w-sm rounded-2xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl">
+        <div role="status" className="fixed bottom-4 right-4 z-50 max-w-sm rounded-2xl bg-strong px-4 py-3 text-xs font-medium text-on-strong shadow-xl">
           {toast}
         </div>
       )}
@@ -408,38 +407,32 @@ export function App() {
           }}
         />
       ) : <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:mb-5">
-          <h2 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-2xl">
-            {typeFilter === 'offer' ? 'Ofertas' : typeFilter === 'need' ? 'Solicitudes' : 'Avisos en Ayacucho'}
-          </h2>
-        </div>
         {loading ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {[1, 2, 3].map((n) => (
-              <div key={n} className="pg-surface h-64 animate-pulse bg-slate-100 motion-reduce:animate-none" />
+              <div key={n} className="pg-surface h-64 animate-pulse bg-subtle motion-reduce:animate-none" />
             ))}
           </div>
         ) : catalogError ? (
-          <div role="alert" className="pg-surface p-5 text-sm text-slate-700">
+          <div role="alert" className="pg-surface p-5 text-sm text-muted">
             {catalogError}{' '}
             <button type="button" onClick={() => void loadCatalog()} className="font-bold underline">Reintentar</button>
           </div>
         ) : displayedAds.length === 0 ? (
           <div className="pg-surface border-dashed px-5 py-10 text-center">
-            <Megaphone aria-hidden="true" className="mx-auto mb-3 size-11 rounded-xl bg-amber-100 p-2.5 text-amber-800" />
-            <p className="text-base font-bold text-slate-900">
+            <p className="text-base font-bold text-ink">
               {ads.length > 0
                 ? 'No hay avisos de otras personas en estos resultados.'
                 : hasCatalogCriteria ? 'No encontramos avisos para esta búsqueda.' : 'Todavía no hay avisos disponibles.'}
             </p>
             {hasCatalogCriteria && (
               <>
-                <p className="mt-1 text-sm text-slate-600">Prueba con otras palabras o vuelve a ver todos los avisos.</p>
+                <p className="mt-1 text-sm text-muted">Prueba con otras palabras o vuelve a ver todos los avisos.</p>
                 <button type="button" onClick={() => {
                   changeSearchQuery('');
                   setFilters(emptyCatalogFilters);
                   changeCatalogView('');
-                }} className="mt-2 min-h-11 rounded-xl px-3 text-sm font-bold text-amber-800 underline hover:bg-amber-50">
+                }} className="mt-2 min-h-11 rounded-xl px-3 text-sm font-bold text-accent-ink underline hover:bg-accent-soft">
                   Ver todos los avisos
                 </button>
               </>
@@ -450,20 +443,20 @@ export function App() {
             {displayedAds.map((ad) => (
               <article
                 key={ad.id}
-                className={`pg-surface group relative flex flex-col overflow-hidden transition-shadow hover:shadow-md focus-within:ring-2 focus-within:ring-amber-600 ${
-                  ad.isFeatured ? 'border-amber-400' : ''
+                className={`pg-surface flex flex-col overflow-hidden transition-colors hover:border-line-strong focus-within:border-accent-ink ${
+                  ad.isFeatured ? 'border-accent-line' : ''
                 }`}
               >
                 <div className="relative">
                   {ad.mediaUrls[0] ? (
-                    <img src={ad.mediaUrls[0]} alt={ad.title} loading="lazy" className="aspect-video w-full bg-slate-100 object-cover" />
+                    <img src={ad.mediaUrls[0]} alt={ad.title} loading="lazy" className="aspect-video w-full bg-subtle object-cover" />
                   ) : (
-                    <div className="grid aspect-video w-full place-items-center bg-linear-to-br from-slate-50 to-slate-200 text-slate-500">
-                      <Image aria-hidden="true" className="size-8" />
+                    <div className="grid aspect-video w-full place-items-center bg-subtle text-quiet">
+                      <Image aria-hidden="true" className="size-6" />
                     </div>
                   )}
                   {ad.isFeatured && (
-                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-200 px-2.5 py-1 text-xs font-bold text-amber-950 shadow-sm">
+                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-1 text-xs font-semibold text-accent-ink">
                       <Flame aria-hidden="true" className="size-3.5" /> Destacado
                     </span>
                   )}
@@ -474,43 +467,43 @@ export function App() {
                     <span
                       className={`rounded-full px-2.5 py-1 text-xs font-bold ${
                         ad.type === 'offer'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-accent-soft text-accent-ink'
+                          : 'bg-success-soft text-success-ink'
                       }`}
                     >
                       {ad.type === 'offer' ? 'Oferta' : 'Solicitud'}
                     </span>
 
                     {ad.similarityScore !== undefined && (
-                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[10px] font-bold text-violet-800">
+                      <span className="rounded-full bg-match-soft px-2 py-0.5 text-[10px] font-bold text-match-ink">
                         {Math.round(ad.similarityScore * 100)}% IA
                       </span>
                     )}
 
                   </div>
 
-                  <h3 className="line-clamp-2 wrap-anywhere text-lg font-extrabold tracking-tight text-slate-950 group-hover:text-amber-800">
+                  <h3 className="line-clamp-2 wrap-anywhere text-base font-bold text-ink">
                     {ad.title}
                   </h3>
-                  <p className="mt-1 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-slate-600">{ad.description}</p>
-                  <p className="mb-4 mt-3 flex items-center gap-1.5 text-xs text-slate-600">
-                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-amber-700" />
+                  <p className="mt-1 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-muted">{ad.description}</p>
+                  <p className="mb-4 mt-3 flex items-center gap-1.5 text-xs text-muted">
+                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-quiet" />
                     <span>{ad.district} · {ad.category}</span>
                   </p>
-                  <div className="mt-auto border-t border-slate-100 pt-3">
-                    <p className="text-xs font-semibold text-slate-600">{ad.type === 'offer' ? 'Precio' : 'Presupuesto'}</p>
-                    <p className="text-xl font-extrabold tracking-tight text-slate-950">S/ {ad.pricePen.toFixed(2)}</p>
-                    {ad.authorName && <p className="mt-1 flex items-center gap-1.5 wrap-anywhere text-sm text-slate-700"><UserIcon aria-hidden="true" className="size-4 shrink-0" /> {ad.authorName}</p>}
+                  <div className="mt-auto border-t border-line pt-3">
+                    <p className="text-xs font-semibold text-muted">{ad.type === 'offer' ? 'Precio' : 'Presupuesto'}</p>
+                    <p className="text-lg font-bold tabular-nums text-ink">S/ {ad.pricePen.toFixed(2)}</p>
+                    {ad.authorName && <p className="mt-1 flex items-center gap-1.5 wrap-anywhere text-sm text-muted"><UserIcon aria-hidden="true" className="size-4 shrink-0" /> {ad.authorName}</p>}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => startContact(ad)} aria-label={`Contactar por ${ad.title}`} className="pg-primary">
+                    <button type="button" onClick={() => startContact(ad)} aria-label={`Contactar por ${ad.title}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink hover:bg-subtle">
                       <MessageCircle aria-hidden="true" className="size-4" /> Contactar
                     </button>
                     <button
                       type="button"
                       onClick={() => openCatalogAd(ad)}
                       aria-label={`Ver detalle de ${ad.title}`}
-                      className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-800 hover:bg-slate-100"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted hover:bg-subtle"
                     >
                       Ver detalle <ArrowUpRight aria-hidden="true" className="size-3.5" />
                     </button>
@@ -522,9 +515,9 @@ export function App() {
         )}
         {!loading && !catalogError && catalogTotal > catalogPageSize && (
           <nav aria-label="Páginas del catálogo" className="mt-6 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" disabled={catalogPage === 1} onClick={() => setCatalogPage((page) => page - 1)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold disabled:opacity-50">Anterior</button>
-            <span className="text-sm text-slate-700">Página {catalogPage} de {Math.ceil(catalogTotal / catalogPageSize)}</span>
-            <button type="button" disabled={catalogPage * catalogPageSize >= catalogTotal} onClick={() => setCatalogPage((page) => page + 1)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold disabled:opacity-50">Siguiente</button>
+            <button type="button" disabled={catalogPage === 1} onClick={() => setCatalogPage((page) => page - 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Anterior</button>
+            <span className="text-sm text-muted">Página {catalogPage} de {Math.ceil(catalogTotal / catalogPageSize)}</span>
+            <button type="button" disabled={catalogPage * catalogPageSize >= catalogTotal} onClick={() => setCatalogPage((page) => page + 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Siguiente</button>
           </nav>
         )}
       </main>}

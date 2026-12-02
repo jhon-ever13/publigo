@@ -65,13 +65,13 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
       <div className="pg-surface flex h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-b-none shadow-2xl sm:h-[min(620px,90dvh)] sm:rounded-b-3xl">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate text-base font-extrabold text-slate-950">{ad.title}</p>
-            <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600">
-              <span className="inline-flex items-center gap-1 text-emerald-700">
+            <p className="truncate text-base font-extrabold text-ink">{ad.title}</p>
+            <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+              <span className="inline-flex items-center gap-1 text-success-ink">
                 <Lock className="h-3 w-3" /> Chat privado sin exponer teléfono
               </span>
               <span>·</span>
@@ -91,9 +91,9 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
           </button>
         </div>
 
-        <div className="flex-1 space-y-2.5 overflow-y-auto bg-slate-50 p-4">
+        <div className="flex-1 space-y-2.5 overflow-y-auto bg-canvas p-4">
           {messages.length === 0 ? (
-            <div className="rounded-xl bg-white p-4 text-center text-xs text-slate-500 shadow-2xs">
+            <div className="rounded-xl bg-surface p-4 text-center text-xs text-quiet shadow-2xs">
               Inicia la negociación directamente aquí. Los mensajes se guardan en el SQLite
               embebido del Durable Object de este anuncio.
             </div>
@@ -105,12 +105,12 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
                   <div
                     className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm shadow-2xs ${
                       mine
-                        ? 'rounded-br-sm bg-slate-900 text-white'
-                        : 'rounded-bl-sm bg-white text-slate-800'
+                        ? 'rounded-br-sm bg-strong text-on-strong'
+                        : 'rounded-bl-sm bg-surface text-ink'
                     }`}
                   >
                     {!mine && (
-                      <p className="mb-0.5 text-[10px] font-bold text-amber-700">{m.senderName}</p>
+                      <p className="mb-0.5 text-[10px] font-bold text-accent-ink">{m.senderName}</p>
                     )}
                     <p className="whitespace-pre-wrap break-words">{m.body}</p>
                   </div>
@@ -121,7 +121,7 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
           <div ref={endRef} />
         </div>
 
-        <form onSubmit={handleSend} className="flex gap-2 border-t border-slate-100 p-3">
+        <form onSubmit={handleSend} className="flex gap-2 border-t border-line p-3">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}

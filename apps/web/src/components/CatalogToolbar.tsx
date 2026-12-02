@@ -15,7 +15,8 @@ const searchExamples = {
   offer: 'Ej. clases de inglés, delivery…',
   need: 'Ej. busco cuarto, necesito un técnico…',
 };
-const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700';
+const viewTitles = { '': 'Avisos en Ayacucho', offer: 'Ofertas en Ayacucho', need: 'Solicitudes en Ayacucho' };
+const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink';
 const fieldClass = 'pg-field mt-1.5 block';
 
 interface CatalogToolbarProps {
@@ -37,15 +38,12 @@ export function CatalogToolbar({
   const filterCount = Number(Boolean(filters.district)) + Number(Boolean(filters.category)) + Number(filters.featured);
 
   return (
-    <section aria-label="Buscar y explorar avisos" className="mx-auto max-w-6xl space-y-4 px-4 pt-5 sm:px-6 sm:pt-7">
-      <div className="rounded-3xl border border-amber-200/70 bg-linear-to-br from-amber-100 via-amber-50 to-white px-5 py-6 sm:px-8 sm:py-8">
-        <h2 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-[-0.055em] text-slate-950 sm:text-[2.625rem]">Encuentra lo que buscas en Ayacucho</h2>
-        <p className="mt-2 max-w-lg text-sm leading-relaxed text-slate-700 sm:text-base">Explora ofertas locales o encuentra a personas que buscan lo que ofreces.</p>
-      </div>
-      <div className="pg-surface space-y-3 p-3 sm:p-4">
+    <section aria-labelledby="catalog-title" className="mx-auto max-w-6xl space-y-4 px-4 pt-6 sm:px-6 sm:pt-8">
+      <h2 id="catalog-title" className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{viewTitles[view]}</h2>
+      <div className="space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row">
-          <form role="search" onSubmit={onSearch} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 p-1.5 focus-within:border-amber-700 focus-within:bg-white">
-            <Search aria-hidden="true" className="ml-2 size-5 shrink-0 text-slate-500" />
+          <form role="search" onSubmit={onSearch} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line-strong bg-surface px-2 focus-within:border-accent-ink">
+            <Search aria-hidden="true" className="ml-2 size-5 shrink-0 text-quiet" />
             <input
               ref={queryInput}
               type="search"
@@ -54,7 +52,7 @@ export function CatalogToolbar({
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
               placeholder={semanticMode ? 'Ej. ¿Quién arregla laptops a domicilio?' : searchExamples[view]}
-              className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-slate-950 outline-none [&::-webkit-search-cancel-button]:hidden"
+              className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
@@ -64,12 +62,12 @@ export function CatalogToolbar({
                   onQueryChange('');
                   queryInput.current?.focus();
                 }}
-                className={`grid size-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 ${focusRing}`}
+                className={`grid size-10 shrink-0 place-items-center rounded-lg text-muted hover:bg-subtle ${focusRing}`}
               >
                 <X aria-hidden="true" className="size-4" />
               </button>
             )}
-            <button type="submit" className="pg-primary shrink-0 px-3 sm:px-5">
+            <button type="submit" className="min-h-9 shrink-0 rounded-md bg-strong px-3 text-sm font-semibold text-on-strong hover:bg-strong/85">
               Buscar
             </button>
           </form>
@@ -79,7 +77,7 @@ export function CatalogToolbar({
               type="button"
               aria-pressed={semanticMode}
               onClick={onSemanticChange}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors ${focusRing} ${semanticMode ? 'border-violet-300 bg-violet-100 text-violet-950' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors ${focusRing} ${semanticMode ? 'border-match-line bg-match-soft text-match-ink' : 'border-line bg-surface text-muted hover:bg-subtle'}`}
             >
               <Sparkles aria-hidden="true" className="size-4 shrink-0" /> Buscar con IA
             </button>
@@ -88,17 +86,17 @@ export function CatalogToolbar({
               aria-expanded={filtersOpen}
               aria-controls="catalog-filters"
               onClick={() => setFiltersOpen((open) => !open)}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold transition-colors ${focusRing} ${filtersOpen || filterCount ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-semibold transition-colors ${focusRing} ${filtersOpen || filterCount ? 'border-accent-line bg-accent-soft text-accent-ink' : 'border-line bg-surface text-muted hover:bg-subtle'}`}
             >
               <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" /> Filtros
-              {filterCount > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-amber-200 text-xs">{filterCount}</span>}
+              {filterCount > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-accent-soft text-xs">{filterCount}</span>}
             </button>
           </div>
         </div>
 
         <div id="catalog-filters" hidden={!filtersOpen}>
-          <div className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 sm:p-4">
-            <label className="min-w-0 text-sm font-semibold text-slate-700">
+          <div className="grid gap-3 rounded-lg border border-line bg-surface p-3 sm:grid-cols-2 sm:p-4">
+            <label className="min-w-0 text-sm font-semibold text-muted">
               Distrito
               <select
                 value={filters.district}
@@ -109,7 +107,7 @@ export function CatalogToolbar({
                 {AYACUCHO_DISTRICTS.map((district) => <option key={district}>{district}</option>)}
               </select>
             </label>
-            <label className="min-w-0 text-sm font-semibold text-slate-700">
+            <label className="min-w-0 text-sm font-semibold text-muted">
               Categoría
               <select
                 value={filters.category}
@@ -120,7 +118,7 @@ export function CatalogToolbar({
                 {AD_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
               </select>
             </label>
-            <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-800 sm:col-span-2">
+            <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-ink sm:col-span-2">
               <input type="checkbox" checked={filters.featured} onChange={(event) => onFiltersChange({ ...filters, featured: event.target.checked })} className="size-4 accent-amber-700" />
               Solo destacados
             </label>
@@ -135,18 +133,18 @@ export function CatalogToolbar({
                 type="button"
                 aria-label={`Quitar filtro ${filters[key]}`}
                 onClick={() => onFiltersChange({ ...filters, [key]: '' })}
-                className={`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-slate-100 px-3 text-xs font-semibold text-slate-800 hover:bg-slate-200 ${focusRing}`}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-subtle px-3 text-xs font-semibold text-ink hover:bg-raised ${focusRing}`}
               >
                 {filters[key]} <X aria-hidden="true" className="size-3.5" />
               </button>
             ))}
             {filters.featured && (
-              <button type="button" aria-label="Quitar filtro de destacados" onClick={() => onFiltersChange({ ...filters, featured: false })} className={`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs font-semibold text-amber-900 ${focusRing}`}>
+              <button type="button" aria-label="Quitar filtro de destacados" onClick={() => onFiltersChange({ ...filters, featured: false })} className={`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent-soft px-3 text-xs font-semibold text-accent-ink ${focusRing}`}>
                 Destacados <X aria-hidden="true" className="size-3.5" />
               </button>
             )}
             {filterCount > 1 && (
-              <button type="button" onClick={() => onFiltersChange({ district: '', category: '', featured: false })} className={`min-h-10 rounded-lg px-2 text-xs font-bold text-slate-700 underline ${focusRing}`}>
+              <button type="button" onClick={() => onFiltersChange({ district: '', category: '', featured: false })} className={`min-h-10 rounded-lg px-2 text-xs font-bold text-muted underline ${focusRing}`}>
                 Limpiar filtros
               </button>
             )}

@@ -85,7 +85,7 @@ export function AdDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
       <div className="pg-surface max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-b-none p-5 shadow-2xl sm:rounded-b-3xl sm:p-6">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
@@ -93,22 +93,22 @@ export function AdDetailModal({
               <span
                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                   ad.type === 'offer'
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-accent-soft text-accent-ink'
+                    : 'bg-success-soft text-success-ink'
                 }`}
               >
                 {ad.type === 'offer' ? 'OFREZCO' : 'NECESITO'}
               </span>
               {ad.isFeatured && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-200 px-2.5 py-0.5 text-[11px] font-bold text-amber-950">
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent-ink">
                   <Flame className="h-3 w-3" /> Destacado
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1 text-xs text-quiet">
                 <MapPin className="h-3.5 w-3.5" /> {ad.district}
               </span>
             </div>
-            <h2 className="wrap-anywhere text-2xl font-extrabold tracking-tight text-slate-950">{ad.title}</h2>
+            <h2 className="wrap-anywhere text-2xl font-extrabold tracking-tight text-ink">{ad.title}</h2>
           </div>
 
           <button
@@ -123,30 +123,30 @@ export function AdDetailModal({
 
         {/* Panel de Analítica Analytics Engine para el dueño del aviso (HU-03) */}
         {isOwner && (
-          <div className="mb-5 rounded-2xl border border-slate-200 p-4">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
-              <BarChart3 aria-hidden="true" className="size-4 text-amber-700" />
-              Estadísticas {metrics && <span className="text-xs font-normal text-slate-600">· Últimos {metrics.periodDays} días</span>}
+          <div className="mb-5 rounded-2xl border border-line p-4">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
+              <BarChart3 aria-hidden="true" className="size-4 text-accent-ink" />
+              Estadísticas {metrics && <span className="text-xs font-normal text-muted">· Últimos {metrics.periodDays} días</span>}
             </h3>
             {!metrics ? (
-              <p role="status" className="text-sm text-slate-600">{metricsError ? 'No se pudieron cargar las estadísticas.' : 'Cargando estadísticas…'}</p>
+              <p role="status" className="text-sm text-muted">{metricsError ? 'No se pudieron cargar las estadísticas.' : 'Cargando estadísticas…'}</p>
             ) : (
             <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-              <div className="rounded-xl bg-slate-50 p-2.5">
-                <p className="text-lg font-extrabold text-slate-900">{metrics.impressions}</p>
-                <p className="text-[11px] text-slate-500">Impresiones</p>
+              <div className="rounded-xl bg-canvas p-2.5">
+                <p className="text-lg font-extrabold text-ink">{metrics.impressions}</p>
+                <p className="text-[11px] text-quiet">Impresiones</p>
               </div>
-              <div className="rounded-xl bg-slate-50 p-2.5">
-                <p className="text-lg font-extrabold text-slate-900">{metrics.clicks}</p>
-                <p className="text-[11px] text-slate-500">Clics</p>
+              <div className="rounded-xl bg-canvas p-2.5">
+                <p className="text-lg font-extrabold text-ink">{metrics.clicks}</p>
+                <p className="text-[11px] text-quiet">Clics</p>
               </div>
-              <div className="rounded-xl bg-slate-50 p-2.5">
-                <p className="text-lg font-extrabold text-slate-900">{metrics.contacts}</p>
-                <p className="text-[11px] text-slate-500">Contactos</p>
+              <div className="rounded-xl bg-canvas p-2.5">
+                <p className="text-lg font-extrabold text-ink">{metrics.contacts}</p>
+                <p className="text-[11px] text-quiet">Contactos</p>
               </div>
-              <div className="rounded-xl bg-amber-50 p-2.5">
-                <p className="text-lg font-extrabold text-amber-800">{metrics.ctr}%</p>
-                <p className="text-[11px] text-amber-700">Tasa de clics</p>
+              <div className="rounded-xl bg-accent-soft p-2.5">
+                <p className="text-lg font-extrabold text-accent-ink">{metrics.ctr}%</p>
+                <p className="text-[11px] text-accent-ink">Tasa de clics</p>
               </div>
             </div>
             )}
@@ -167,18 +167,18 @@ export function AdDetailModal({
           </div>
         )}
 
-        <p className="mb-4 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+        <p className="mb-4 whitespace-pre-wrap text-sm leading-relaxed text-muted">
           {ad.description}
         </p>
 
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-canvas p-4">
           <div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-quiet">
               {ad.type === 'offer' ? 'Precio referencial' : 'Presupuesto estimado'}
             </p>
-            <p className="text-2xl font-extrabold text-slate-900">S/ {ad.pricePen.toFixed(2)}</p>
+            <p className="text-2xl font-extrabold text-ink">S/ {ad.pricePen.toFixed(2)}</p>
             {ad.authorName && (
-              <p className="text-xs text-slate-500">Publicado por {ad.authorName}</p>
+              <p className="text-xs text-quiet">Publicado por {ad.authorName}</p>
             )}
           </div>
 
@@ -194,8 +194,8 @@ export function AdDetailModal({
 
         {/* Destacar campaña con Cloudflare Workflows (RF-09) */}
         {isOwner && (
-          <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/50 p-4">
-            <p className="mb-2 text-xs font-bold text-amber-900">
+          <div className="mb-5 rounded-2xl border border-accent-line bg-accent-soft/50 p-4">
+            <p className="mb-2 text-xs font-bold text-accent-ink">
               Impulsar este anuncio con Cloudflare Workflows
             </p>
             <div className="grid grid-cols-3 gap-2">
@@ -205,17 +205,17 @@ export function AdDetailModal({
                   type="button"
                   disabled={promoting}
                   onClick={() => handleStartCampaign(plan.days)}
-                  className="rounded-xl border border-amber-300 bg-white p-2.5 text-center transition hover:border-amber-500 disabled:opacity-50"
+                  className="rounded-xl border border-accent-line bg-surface p-2.5 text-center transition hover:border-amber-500 disabled:opacity-50"
                 >
-                  <p className="text-xs font-bold text-slate-900">{plan.days} días</p>
-                  <p className="text-sm font-extrabold text-amber-700">
+                  <p className="text-xs font-bold text-ink">{plan.days} días</p>
+                  <p className="text-sm font-extrabold text-accent-ink">
                     S/ {plan.amountPen.toFixed(2)}
                   </p>
                 </button>
               ))}
             </div>
             {campaignFeedback && (
-              <p className="mt-2.5 rounded-xl bg-white px-3 py-2 text-xs font-medium text-emerald-700">
+              <p className="mt-2.5 rounded-xl bg-surface px-3 py-2 text-xs font-medium text-success-ink">
                 {campaignFeedback}
               </p>
             )}
@@ -224,8 +224,8 @@ export function AdDetailModal({
 
         {/* Coincidencias semánticas Vectorize (RF-05) */}
         {related.length > 0 && (
-          <div className="rounded-2xl border border-violet-200 bg-violet-50/50 p-4">
-            <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-violet-900">
+          <div className="rounded-2xl border border-match-line bg-match-soft/50 p-4">
+            <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-match-ink">
               <Sparkles className="h-4 w-4" />
               {ad.type === 'offer' ? 'Solicitudes relacionadas' : 'Ofertas relacionadas'}
             </div>
@@ -235,17 +235,17 @@ export function AdDetailModal({
                   key={match.id}
                   type="button"
                   onClick={() => onOpenRelated(candidate)}
-                  className="flex min-h-11 w-full items-center justify-between rounded-xl bg-white p-3 text-left text-xs shadow-2xs hover:bg-violet-100 focus-visible:outline-2 focus-visible:outline-violet-700"
+                  className="flex min-h-11 w-full items-center justify-between rounded-xl bg-surface p-3 text-left text-xs shadow-2xs hover:bg-match-soft focus-visible:outline-2 focus-visible:outline-violet-700"
                 >
                   <div className="min-w-0 pr-2">
-                    <p className="truncate font-semibold text-slate-900">
+                    <p className="truncate font-semibold text-ink">
                       {candidate.title}
                     </p>
-                    <p className="text-slate-500">
+                    <p className="text-quiet">
                       {candidate.district} · S/ {candidate.pricePen.toFixed(2)}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 font-bold text-violet-800">
+                  <span className="shrink-0 rounded-full bg-match-soft px-2 py-0.5 font-bold text-match-ink">
                     {Math.round(match.score * 100)}% de coincidencia
                   </span>
                 </button>

@@ -86,15 +86,15 @@ function AdminPublications() {
   return (
     <section className="space-y-4" aria-labelledby="admin-publications">
       <div>
-        <h3 id="admin-publications" className="text-xl font-extrabold text-slate-950">Publicaciones activas</h3>
-        <p className="mt-1 text-sm text-slate-600">Consulta los avisos visibles en el catálogo. Las decisiones de revisión están en Moderación.</p>
+        <h3 id="admin-publications" className="text-xl font-extrabold text-ink">Publicaciones activas</h3>
+        <p className="mt-1 text-sm text-muted">Consulta los avisos visibles en el catálogo. Las decisiones de revisión están en Moderación.</p>
       </div>
       <form onSubmit={applyFilters} className="pg-surface grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-sm font-semibold text-slate-800">
+        <label className="text-sm font-semibold text-ink">
           Buscar aviso
           <input className="pg-field mt-1" value={draft.q} maxLength={120} onChange={(event) => setDraft({ ...draft, q: event.target.value })} placeholder="Título o palabra clave" />
         </label>
-        <label className="text-sm font-semibold text-slate-800">
+        <label className="text-sm font-semibold text-ink">
           Tipo
           <select className="pg-field mt-1" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value as PublicationFilters['type'] })}>
             <option value="">Todos</option>
@@ -102,14 +102,14 @@ function AdminPublications() {
             <option value="need">Necesito</option>
           </select>
         </label>
-        <label className="text-sm font-semibold text-slate-800">
+        <label className="text-sm font-semibold text-ink">
           Distrito
           <select className="pg-field mt-1" value={draft.district} onChange={(event) => setDraft({ ...draft, district: event.target.value as PublicationFilters['district'] })}>
             <option value="">Todos</option>
             {AYACUCHO_DISTRICTS.map((district) => <option key={district}>{district}</option>)}
           </select>
         </label>
-        <label className="text-sm font-semibold text-slate-800">
+        <label className="text-sm font-semibold text-ink">
           Categoría
           <select className="pg-field mt-1" value={draft.category} onChange={(event) => setDraft({ ...draft, category: event.target.value as PublicationFilters['category'] })}>
             <option value="">Todas</option>
@@ -122,34 +122,34 @@ function AdminPublications() {
             setDraft(emptyFilters);
             setFilters(emptyFilters);
             setPage(1);
-          }} className="min-h-11 rounded-xl px-3 text-sm font-bold text-slate-700 hover:bg-slate-100">Limpiar</button>
+          }} className="min-h-11 rounded-xl px-3 text-sm font-bold text-muted hover:bg-subtle">Limpiar</button>
         </div>
       </form>
       {error ? (
-        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-900">
+        <div role="alert" className="rounded-xl bg-danger-soft p-4 text-sm text-danger-ink">
           {error} <button type="button" className="font-bold underline" onClick={() => setReload((value) => value + 1)}>Reintentar</button>
         </div>
       ) : !result ? (
-        <p role="status" className="text-sm text-slate-600">Cargando publicaciones…</p>
+        <p role="status" className="text-sm text-muted">Cargando publicaciones…</p>
       ) : result.items.length === 0 ? (
-        <p className="pg-surface p-5 text-sm text-slate-700">No hay publicaciones activas con estos filtros.</p>
+        <p className="pg-surface p-5 text-sm text-muted">No hay publicaciones activas con estos filtros.</p>
       ) : (
         <>
-          <p role="status" className="text-sm font-semibold text-slate-600">{numberFormat.format(result.total)} publicaciones encontradas</p>
+          <p role="status" className="text-sm font-semibold text-muted">{numberFormat.format(result.total)} publicaciones encontradas</p>
           <ul className="grid gap-3 lg:grid-cols-2">
             {result.items.map((ad) => (
               <li key={ad.id} className="pg-surface min-w-0 p-4">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${ad.type === 'offer' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${ad.type === 'offer' ? 'bg-accent-soft text-accent-ink' : 'bg-success-soft text-success-ink'}`}>
                     {ad.type === 'offer' ? 'Ofrezco' : 'Necesito'}
                   </span>
-                  {ad.isFeatured && <span className="text-xs font-bold text-amber-800">Destacado</span>}
+                  {ad.isFeatured && <span className="text-xs font-bold text-accent-ink">Destacado</span>}
                 </div>
-                <h4 className="wrap-anywhere text-base font-extrabold text-slate-950">{ad.title}</h4>
-                <p className="mt-2 text-xs text-slate-600">{ad.district} · {ad.category}</p>
-                <p className="mt-1 text-sm font-bold text-slate-950">S/ {ad.pricePen.toFixed(2)}</p>
-                {ad.authorName && <p className="mt-1 wrap-anywhere text-xs text-slate-600">Publicado por {ad.authorName}</p>}
-                <details className="mt-3 border-t border-slate-100 pt-2 text-sm text-slate-700">
+                <h4 className="wrap-anywhere text-base font-extrabold text-ink">{ad.title}</h4>
+                <p className="mt-2 text-xs text-muted">{ad.district} · {ad.category}</p>
+                <p className="mt-1 text-sm font-bold text-ink">S/ {ad.pricePen.toFixed(2)}</p>
+                {ad.authorName && <p className="mt-1 wrap-anywhere text-xs text-muted">Publicado por {ad.authorName}</p>}
+                <details className="mt-3 border-t border-line pt-2 text-sm text-muted">
                   <summary className="cursor-pointer font-semibold">Ver descripción</summary>
                   <p className="mt-2 whitespace-pre-wrap wrap-anywhere">{ad.description}</p>
                 </details>
@@ -158,9 +158,9 @@ function AdminPublications() {
           </ul>
           {(page > 1 || page * pageSize < result.total) && (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold disabled:opacity-50">Anterior</button>
-              <span className="text-sm text-slate-700">Página {page} de {Math.ceil(result.total / pageSize)}</span>
-              <button type="button" disabled={page * pageSize >= result.total} onClick={() => setPage(page + 1)} className="min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold disabled:opacity-50">Siguiente</button>
+              <button type="button" disabled={page === 1} onClick={() => setPage(page - 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Anterior</button>
+              <span className="text-sm text-muted">Página {page} de {Math.ceil(result.total / pageSize)}</span>
+              <button type="button" disabled={page * pageSize >= result.total} onClick={() => setPage(page + 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Siguiente</button>
             </div>
           )}
         </>
@@ -243,7 +243,7 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/60">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/60">
       <div
         role="dialog"
         aria-modal="true"
@@ -251,20 +251,20 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
         onKeyDown={(event) => {
           if (event.key === 'Escape') onClose();
         }}
-        className="flex h-full w-full max-w-6xl flex-col bg-slate-50 shadow-2xl"
+        className="flex h-full w-full max-w-6xl flex-col bg-canvas shadow-2xl"
       >
         <header className="pg-hero flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <Shield aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-amber-200 p-2.5 text-slate-950" />
+            <Shield aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-accent-soft p-2.5 text-ink" />
             <h2 id="admin-title" className="text-xl font-extrabold tracking-tight sm:text-2xl">Administración</h2>
           </div>
           <button type="button" autoFocus onClick={onClose} aria-label="Cerrar administración" className="pg-close"><X aria-hidden="true" className="size-5" /></button>
         </header>
 
-        <nav aria-label="Secciones de administración" className="grid grid-cols-2 gap-2 border-b border-slate-200 bg-white p-3 sm:grid-cols-4 sm:px-6">
+        <nav aria-label="Secciones de administración" className="grid grid-cols-2 gap-2 border-b border-line bg-surface p-3 sm:grid-cols-4 sm:px-6">
           {sections.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold ${section === id ? 'bg-amber-100 text-amber-950' : 'text-slate-700 hover:bg-slate-100'}`}>
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold ${section === id ? 'bg-accent-soft text-accent-ink' : 'text-muted hover:bg-subtle'}`}>
               <Icon aria-hidden="true" className="size-4 shrink-0" /> {label}
             </button>
           ))}
@@ -273,9 +273,9 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           {section !== 'publications' && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              {loading && <span role="status" className="text-sm text-slate-600">Actualizando panel…</span>}
-              {!loading && error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-900">{error}</p>}
-              <button type="button" onClick={() => void loadData()} disabled={loading || saving} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800 disabled:opacity-50">
+              {loading && <span role="status" className="text-sm text-muted">Actualizando panel…</span>}
+              {!loading && error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p>}
+              <button type="button" onClick={() => void loadData()} disabled={loading || saving} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink disabled:opacity-50">
                 <RefreshCw aria-hidden="true" className="size-4" /> Actualizar
               </button>
             </div>
@@ -283,7 +283,7 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
 
           {section === 'overview' && (
             <section aria-labelledby="admin-overview">
-              <h3 id="admin-overview" className="mb-3 text-xl font-extrabold text-slate-950">Resumen del marketplace</h3>
+              <h3 id="admin-overview" className="mb-3 text-xl font-extrabold text-ink">Resumen del marketplace</h3>
               {overview && (
                 <>
                   <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -294,18 +294,18 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
                       ['Campañas pagadas', overview.paidCampaignsTotal],
                     ].map(([label, value]) => (
                       <div key={label} className="pg-surface p-4">
-                        <dt className="text-sm font-semibold text-slate-600">{label}</dt>
-                        <dd className="mt-1 text-2xl font-extrabold text-slate-950">{numberFormat.format(Number(value))}</dd>
+                        <dt className="text-sm font-semibold text-muted">{label}</dt>
+                        <dd className="mt-1 text-2xl font-extrabold text-ink">{numberFormat.format(Number(value))}</dd>
                       </div>
                     ))}
                   </dl>
                   <section className="pg-surface mt-4 p-4">
-                    <h4 className="mb-3 text-base font-extrabold text-slate-950">Publicaciones por estado</h4>
-                    <dl className="divide-y divide-slate-100">
+                    <h4 className="mb-3 text-base font-extrabold text-ink">Publicaciones por estado</h4>
+                    <dl className="divide-y divide-line">
                       {Object.entries(statusLabels).map(([status, label]) => (
-                        <div key={status} className="flex justify-between gap-3 py-2 text-sm text-slate-700">
+                        <div key={status} className="flex justify-between gap-3 py-2 text-sm text-muted">
                           <dt>{label}</dt>
-                          <dd className="font-bold text-slate-950">{numberFormat.format(overview.adsByStatus.find((item) => item.status === status)?.total ?? 0)}</dd>
+                          <dd className="font-bold text-ink">{numberFormat.format(overview.adsByStatus.find((item) => item.status === status)?.total ?? 0)}</dd>
                         </div>
                       ))}
                     </dl>
@@ -317,12 +317,12 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
 
           {section === 'users' && (
             <section aria-labelledby="admin-users" className="pg-surface p-5">
-              <h3 id="admin-users" className="text-xl font-extrabold text-slate-950">Usuarios</h3>
-              <dl className="my-4 w-fit rounded-2xl bg-slate-100 px-4 py-3">
-                <dt className="text-sm font-semibold text-slate-600">Usuarios registrados</dt>
-                <dd className="text-2xl font-extrabold text-slate-950">{overview ? numberFormat.format(overview.usersTotal) : '—'}</dd>
+              <h3 id="admin-users" className="text-xl font-extrabold text-ink">Usuarios</h3>
+              <dl className="my-4 w-fit rounded-2xl bg-subtle px-4 py-3">
+                <dt className="text-sm font-semibold text-muted">Usuarios registrados</dt>
+                <dd className="text-2xl font-extrabold text-ink">{overview ? numberFormat.format(overview.usersTotal) : '—'}</dd>
               </dl>
-              <p className="text-sm text-slate-600">El listado de cuentas individuales está pendiente de integración.</p>
+              <p className="text-sm text-muted">El listado de cuentas individuales está pendiente de integración.</p>
             </section>
           )}
 
@@ -331,15 +331,15 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
           {section === 'moderation' && (
             <section aria-labelledby="admin-moderation" className="space-y-4">
               <div>
-                <h3 id="admin-moderation" className="text-xl font-extrabold text-slate-950">Historial de moderación</h3>
-                <p className="mt-1 text-sm text-slate-600">Consulta hasta 50 registros recientes y revisa casos escalados o rechazados automáticamente.</p>
+                <h3 id="admin-moderation" className="text-xl font-extrabold text-ink">Historial de moderación</h3>
+                <p className="mt-1 text-sm text-muted">Consulta hasta 50 registros recientes y revisa casos escalados o rechazados automáticamente.</p>
               </div>
               <div className="pg-surface grid gap-3 p-4 sm:grid-cols-2">
-                <label className="text-sm font-semibold text-slate-800">
+                <label className="text-sm font-semibold text-ink">
                   Buscar caso
                   <input value={query} onChange={(event) => setQuery(event.target.value)} className="pg-field mt-1" placeholder="Aviso, distrito o motivo" />
                 </label>
-                <label className="text-sm font-semibold text-slate-800">
+                <label className="text-sm font-semibold text-ink">
                   Resultado
                   <select value={verdict} onChange={(event) => setVerdict(event.target.value)} className="pg-field mt-1">
                     <option value="">Todos</option>
@@ -348,45 +348,45 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
                 </label>
               </div>
 
-              {notice && <p role="status" className="rounded-xl bg-emerald-100 p-3 text-sm text-emerald-950">{notice}</p>}
+              {notice && <p role="status" className="rounded-xl bg-success-soft p-3 text-sm text-success-ink">{notice}</p>}
 
               {review && (
-                <form onSubmit={confirmReview} className="pg-surface space-y-3 border-amber-300 p-4">
-                  <h4 className="wrap-anywhere text-base font-extrabold text-slate-950">{review.decision === 'approve' ? 'Aprobar' : 'Rechazar'} {review.log.adTitle ?? review.log.adId}</h4>
-                  <label className="block text-sm font-semibold text-slate-800">
+                <form onSubmit={confirmReview} className="pg-surface space-y-3 border-accent-line p-4">
+                  <h4 className="wrap-anywhere text-base font-extrabold text-ink">{review.decision === 'approve' ? 'Aprobar' : 'Rechazar'} {review.log.adTitle ?? review.log.adId}</h4>
+                  <label className="block text-sm font-semibold text-ink">
                     Motivo{review.decision === 'approve' ? ' (opcional)' : ''}
                     <textarea autoFocus value={reason} onChange={(event) => setReason(event.target.value)} required={review.decision === 'reject'} maxLength={500} disabled={saving} className="pg-field mt-1" rows={3} />
                   </label>
-                  {reviewError && <p role="alert" className="text-sm text-rose-800">{reviewError}</p>}
+                  {reviewError && <p role="alert" className="text-sm text-danger-ink">{reviewError}</p>}
                   <div className="flex gap-2">
                     <button type="submit" disabled={saving} className="pg-primary">{saving ? 'Guardando…' : 'Confirmar decisión'}</button>
-                    <button type="button" disabled={saving} onClick={() => setReview(null)} className="min-h-11 rounded-xl px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100">Cancelar</button>
+                    <button type="button" disabled={saving} onClick={() => setReview(null)} className="min-h-11 rounded-xl px-3 text-sm font-semibold text-muted hover:bg-subtle">Cancelar</button>
                   </div>
                 </form>
               )}
 
               {!loading && !error && filteredLogs.length === 0 && (
-                <p className="pg-surface flex items-center gap-2 p-4 text-sm text-slate-700"><ClipboardList aria-hidden="true" className="size-5" /> No hay casos que coincidan con los filtros.</p>
+                <p className="pg-surface flex items-center gap-2 p-4 text-sm text-muted"><ClipboardList aria-hidden="true" className="size-5" /> No hay casos que coincidan con los filtros.</p>
               )}
               <ul className="space-y-3">
                 {filteredLogs.map((log) => (
                   <li key={log.id} className="pg-surface p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <h4 className="min-w-0 wrap-anywhere text-base font-extrabold text-slate-950">{log.adTitle ?? log.adId}</h4>
-                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${log.verdict === 'approved' ? 'bg-emerald-100 text-emerald-900' : log.verdict === 'flagged' ? 'bg-amber-100 text-amber-900' : 'bg-rose-100 text-rose-900'}`}>
+                      <h4 className="min-w-0 wrap-anywhere text-base font-extrabold text-ink">{log.adTitle ?? log.adId}</h4>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${log.verdict === 'approved' ? 'bg-success-soft text-success-ink' : log.verdict === 'flagged' ? 'bg-accent-soft text-accent-ink' : 'bg-danger-soft text-danger-ink'}`}>
                         {verdictLabels[log.verdict]}
                       </span>
                     </div>
-                    <p className="mt-1 wrap-anywhere text-sm text-slate-700">{log.reason}</p>
-                    <p className="mt-2 text-xs text-slate-600">
+                    <p className="mt-1 wrap-anywhere text-sm text-muted">{log.reason}</p>
+                    <p className="mt-2 text-xs text-muted">
                       {[log.adDistrict, log.reviewedBy ? 'Revisión manual' : `Confianza de IA: ${Math.round(log.aiConfidence * 100)}%`].filter(Boolean).join(' · ')}
                       {' · '}<time dateTime={log.createdAt.slice(0, 10)}>{log.createdAt.slice(0, 10)}</time>
                     </p>
-                    {log.adDescription && <details className="mt-2 text-sm text-slate-700"><summary className="cursor-pointer font-semibold">Ver contenido del aviso</summary><p className="mt-2 whitespace-pre-wrap wrap-anywhere">{log.adDescription}</p></details>}
+                    {log.adDescription && <details className="mt-2 text-sm text-muted"><summary className="cursor-pointer font-semibold">Ver contenido del aviso</summary><p className="mt-2 whitespace-pre-wrap wrap-anywhere">{log.adDescription}</p></details>}
                     {!log.reviewedBy && log.verdict !== 'approved' && latestLogs.get(log.adId)?.id === log.id && (
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <button type="button" onClick={() => beginReview(log, 'approve')} disabled={saving || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"><CheckCircle2 aria-hidden="true" className="size-4" /> Aprobar</button>
-                        <button type="button" onClick={() => beginReview(log, 'reject')} disabled={saving || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-rose-50 px-3 text-sm font-bold text-rose-900 hover:bg-rose-100 disabled:opacity-50"><X aria-hidden="true" className="size-4" /> Rechazar</button>
+                        <button type="button" onClick={() => beginReview(log, 'approve')} disabled={saving || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-success-soft px-3 text-sm font-bold text-success-ink hover:bg-success-soft disabled:opacity-50"><CheckCircle2 aria-hidden="true" className="size-4" /> Aprobar</button>
+                        <button type="button" onClick={() => beginReview(log, 'reject')} disabled={saving || loading} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-danger-soft px-3 text-sm font-bold text-danger-ink hover:bg-danger-soft disabled:opacity-50"><X aria-hidden="true" className="size-4" /> Rechazar</button>
                       </div>
                     )}
                   </li>

@@ -59,12 +59,12 @@ export function TurnstileWidget({ onVerify }: TurnstileWidgetProps) {
 
   if (isDevTestKey) {
     return (
-      <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800">
+      <div className="flex items-center justify-between rounded-xl border border-success-line bg-success-soft/70 px-3 py-2 text-xs text-success-ink">
         <span className="flex items-center gap-2 font-medium">
-          <ShieldCheck className="h-4 w-4 text-emerald-600" />
+          <ShieldCheck className="h-4 w-4 text-success-ink" />
           Cloudflare Turnstile activo (modo desarrollo local)
         </span>
-        <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+        <span className="rounded-md border border-success-line px-2 py-0.5 text-[10px] font-semibold text-success-ink">
           {verified ? 'VERIFICADO' : 'PENDIENTE'}
         </span>
       </div>
