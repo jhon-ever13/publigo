@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { X, Building2, User } from 'lucide-react';
 import { AYACUCHO_DISTRICTS, type AyacuchoDistrict, type UserDTO } from '@anunciaedge/shared';
 import { api, setStoredToken } from '../lib/api.js';
@@ -23,11 +23,16 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
   const [turnstileToken, setTurnstileToken] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const attempt = useRef(0);
+
+  useEffect(() => () => { attempt.current++; }, []);
 
   if (!open) return null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (loading) return;
+    const current = ++attempt.current;
     setError(null);
     setLoading(true);
     try {
@@ -36,14 +41,16 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           ? await api.register({ name, email, password, role, district, turnstileToken })
           : await api.login({ email, password });
 
+      if (current !== attempt.current) return;
+      if (!result.data.user?.id || !result.data.token) throw new Error('No se pudo confirmar el inicio de sesión.');
       setStoredToken(result.data.token);
       onAuthenticated(result.data.user, mode === 'register' ? phone : '');
       setPhone('');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error de autenticación');
+      if (current === attempt.current) setError(err instanceof Error ? err.message : 'Error de autenticación');
     } finally {
-      setLoading(false);
+      if (current === attempt.current) setLoading(false);
     }
   }
 
@@ -61,6 +68,8 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
             type="button"
             aria-label="Cerrar"
             onClick={() => {
+              attempt.current++;
+              setLoading(false);
               setPhone('');
               onClose();
             }}
@@ -73,6 +82,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
         <div className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-subtle p-1 text-sm font-medium">
           <button
             type="button"
+            disabled={loading}
             onClick={() => setMode('register')}
             className={`rounded-lg py-2 transition ${mode === 'register' ? 'bg-surface text-ink shadow-xs' : 'text-muted'}`}
           >
@@ -80,6 +90,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           </button>
           <button
             type="button"
+            disabled={loading}
             onClick={() => setMode('login')}
             className={`rounded-lg py-2 transition ${mode === 'login' ? 'bg-surface text-ink shadow-xs' : 'text-muted'}`}
           >

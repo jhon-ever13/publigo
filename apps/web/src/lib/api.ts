@@ -13,16 +13,28 @@ import type {
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 const TOKEN_STORAGE_KEY = 'anunciaedge_jwt';
+export const SESSION_EXPIRED_EVENT = 'publigo:session-expired';
+let sessionToken: string | null = null;
+let useMemoryToken = false;
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY);
+  if (useMemoryToken) return sessionToken;
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return sessionToken;
+  }
 }
 
 export function setStoredToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  sessionToken = token;
+  try {
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(TOKEN_STORAGE_KEY);
+    useMemoryToken = false;
+  } catch {
+    // La sesión puede seguir abierta en esta pestaña.
+    useMemoryToken = true;
   }
 }
 
@@ -53,6 +65,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResu
   }
 
   if (!res.ok) {
+    const isAuthAttempt = path === '/api/auth/login' || path === '/api/auth/register';
+    const sessionRejected = res.status === 401 || (path === '/api/auth/me' && res.status === 404);
+    if (!isAuthAttempt && sessionRejected && token && getStoredToken() === token) {
+      setStoredToken(null);
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
     const apiError = typeof json.error === 'string' ? json.error : null;
     const message =
       apiError ??

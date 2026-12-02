@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Bookmark, Layers3, LogIn, Moon, Package, Plus, Search, Shield, UserRound, X } from 'lucide-react';
 import type { AdType, UserDTO } from '@anunciaedge/shared';
 
@@ -28,6 +28,7 @@ interface SidebarProps {
 const navItem = 'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink';
 const selected = 'bg-accent-soft text-accent-ink';
 const idle = 'text-muted';
+const desktopQuery = '(min-width: 64rem)';
 const appearances = [
   { value: 'system', label: 'Sistema' },
   { value: 'light', label: 'Claro' },
@@ -39,6 +40,7 @@ export function AppSidebar({
   section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onSaved, unreadSearches, onPublish, onAdmin,
 }: SidebarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
   const [appearance, setAppearance] = useState<Appearance>(() => {
     const preference = document.documentElement.dataset.themePreference;
     return preference === 'light' || preference === 'dark' ? preference : 'system';
@@ -68,25 +70,26 @@ export function AppSidebar({
   }
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    const desktop = window.matchMedia('(min-width: 64rem)');
-    function syncDialog() {
-      if (!dialog) return;
-      if (mobileOpen && !desktop.matches) {
-        if (!dialog.open) dialog.showModal();
-      } else if (dialog.open) {
-        dialog.close();
-      }
-    }
+    const breakpoint = window.matchMedia(desktopQuery);
+    const sync = () => setDesktop(breakpoint.matches);
+    breakpoint.addEventListener('change', sync);
+    sync();
+    return () => breakpoint.removeEventListener('change', sync);
+  }, []);
 
-    syncDialog();
-    desktop.addEventListener('change', syncDialog);
-    return () => desktop.removeEventListener('change', syncDialog);
-  }, [mobileOpen]);
+  useLayoutEffect(() => {
+    if (desktop && mobileOpen) onMobileClose();
+    const dialog = dialogRef.current;
+    if (!desktop && mobileOpen && dialog && !dialog.open) dialog.showModal();
+  }, [desktop, mobileOpen, onMobileClose]);
+
+  function closeMenu() {
+    dialogRef.current?.close();
+    onMobileClose();
+  }
 
   function navigate(action: () => void) {
-    if (dialogRef.current?.open) dialogRef.current.close();
+    if (mobileOpen) closeMenu();
     action();
   }
 
@@ -101,7 +104,7 @@ export function AppSidebar({
             </span>
           </button>
           {mobile && (
-            <button type="button" autoFocus onClick={() => dialogRef.current?.close()} aria-label="Cerrar menú" className="pg-close">
+            <button type="button" autoFocus onClick={closeMenu} aria-label="Cerrar menú" className="pg-close">
               <X aria-hidden="true" className="size-5" />
             </button>
           )}
@@ -160,21 +163,26 @@ export function AppSidebar({
     );
   }
 
+  if (desktop) {
+    return <aside className="fixed inset-y-0 left-0 z-30 w-60 border-r border-line">{renderMenu(false)}</aside>;
+  }
+  if (!mobileOpen) return null;
+
   return (
-    <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-line lg:block">{renderMenu(false)}</aside>
-      <dialog
-        id="publigo-navigation"
-        ref={dialogRef}
-        aria-label="Menú de PubliGo"
-        onClose={onMobileClose}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) dialogRef.current?.close();
-        }}
-        className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-[calc(100%_-_2rem)] max-w-80 border-0 p-0 backdrop:bg-black/60 lg:hidden"
-      >
-        {renderMenu(true)}
-      </dialog>
-    </>
+    <dialog
+      id="publigo-navigation"
+      ref={dialogRef}
+      aria-label="Menú de PubliGo"
+      onCancel={(event) => {
+        event.preventDefault();
+        closeMenu();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeMenu();
+      }}
+      className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-none w-[calc(100%_-_2rem)] max-w-80 border-0 p-0 backdrop:bg-black/60"
+    >
+      {renderMenu(true)}
+    </dialog>
   );
 }

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   ArrowLeft, ArrowRight, CalendarDays, CircleCheck, Clock3, LayoutList, LogOut,
-  Mail, MapPin, Pencil, Plus, Smartphone, Zap,
+  Mail, MapPin, Pencil, Smartphone, Zap,
 } from 'lucide-react';
 import { AYACUCHO_DISTRICTS, type AdDTO, type UserDTO } from '@anunciaedge/shared';
 import { PhoneField } from './PhoneField.js';
@@ -19,7 +19,6 @@ interface AccountPageProps {
   onOpenBoost: () => void;
   onExplore: () => void;
   onOpenAds: () => void;
-  onPublish: () => void;
   onLogout: () => void;
   onRetryAds: () => void;
   onSaveProfile: (profile: Pick<UserDTO, 'name' | 'district'>) => Promise<void>;
@@ -27,7 +26,7 @@ interface AccountPageProps {
 
 export function AccountPage({
   user, ads, adsStatus, phone, onPhoneChange, onOpenBoost, onExplore, onOpenAds,
-  onPublish, onLogout, onRetryAds, onSaveProfile,
+  onLogout, onRetryAds, onSaveProfile,
 }: AccountPageProps) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user.name);
@@ -74,7 +73,7 @@ export function AccountPage({
       <button type="button" onClick={onExplore} className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-muted hover:text-ink">
         <ArrowLeft aria-hidden="true" className="size-4" /> Volver a explorar
       </button>
-      <h2 className="mb-5 text-3xl font-extrabold tracking-tight text-ink">Mi cuenta</h2>
+      <h1 className="mb-5 text-3xl font-extrabold tracking-tight text-ink">Perfil</h1>
 
       <section aria-labelledby="account-name" className="pg-surface overflow-hidden">
         <div className="pg-hero p-5 sm:p-8">
@@ -87,16 +86,11 @@ export function AccountPage({
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><MapPin aria-hidden="true" className="size-4 shrink-0" /> {user.district}, Ayacucho</p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={onOpenAds} className="pg-primary">
-                <LayoutList aria-hidden="true" className="size-4" /> Mis publicaciones
+            {!editing && (
+              <button type="button" onClick={startEditing} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-surface px-4 text-sm font-bold text-ink hover:bg-accent-soft">
+                <Pencil aria-hidden="true" className="size-4" /> Editar perfil
               </button>
-              {!editing && (
-                <button type="button" onClick={startEditing} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-surface px-4 text-sm font-bold text-ink hover:bg-accent-soft">
-                  <Pencil aria-hidden="true" className="size-4" /> Editar perfil
-                </button>
-              )}
-            </div>
+            )}
           </div>
         </div>
         {editing ? (
@@ -154,7 +148,12 @@ export function AccountPage({
       </div>
 
       <section aria-labelledby="account-activity" className="pg-surface mt-5 p-5 sm:p-6">
-        <h3 id="account-activity" className="text-lg font-extrabold text-ink">Actividad de tus publicaciones</h3>
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <h2 id="account-activity" className="text-lg font-extrabold text-ink">Actividad de tus publicaciones</h2>
+          <button type="button" onClick={onOpenAds} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-ink hover:underline">
+            Gestionar avisos <ArrowRight aria-hidden="true" className="size-4" />
+          </button>
+        </div>
         {adsStatus === 'loading' && <p role="status" className="my-2 text-sm text-muted">Cargando tus avisos…</p>}
         {adsStatus === 'error' && (
           <p role="status" className="my-2 text-sm text-muted">
@@ -171,9 +170,6 @@ export function AccountPage({
             </div>
           ))}
         </dl>
-        <button type="button" onClick={onPublish} className="pg-primary mt-4">
-          <Plus aria-hidden="true" className="size-4" /> Publicar aviso
-        </button>
       </section>
 
       <div className="mt-5 flex justify-end">

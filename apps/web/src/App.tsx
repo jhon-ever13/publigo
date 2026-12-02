@@ -17,7 +17,7 @@ import {
   type MatchAlertDTO,
   type UserDTO,
 } from '@anunciaedge/shared';
-import { api, buildWsUrl, getStoredToken, setStoredToken } from './lib/api.js';
+import { api, buildWsUrl, getStoredToken, SESSION_EXPIRED_EVENT, setStoredToken } from './lib/api.js';
 import { AuthModal } from './components/AuthModal.js';
 import { PublishModal } from './components/PublishModal.js';
 import { AdDetailModal } from './components/AdDetailModal.js';
@@ -75,13 +75,32 @@ export function App() {
   const clientSearch = (semanticMode && appliedQuery.length >= 2) || hasPriceOrOrder(filters);
   const serverPage = clientSearch ? 1 : catalogPage;
 
-  // Restaurar sesión JWT si existe
   useEffect(() => {
-    if (!getStoredToken()) return;
-    api
-      .me()
-      .then((res) => setUser(res.data.user))
-      .catch(() => setStoredToken(null));
+    let current = true;
+    let restored = false;
+
+    async function restoreSession() {
+      const token = getStoredToken();
+      if (!token || restored) return;
+      try {
+        const { data } = await api.me();
+        if (!current || getStoredToken() !== token) return;
+        if (!data.user?.id) throw new Error('Respuesta de sesión inválida.');
+        restored = true;
+        setUser(data.user);
+      } catch {
+        if (current && getStoredToken() === token) {
+          setToast('No se pudo comprobar tu sesión. Vuelve a intentarlo cuando se restablezca la conexión.');
+        }
+      }
+    }
+
+    void restoreSession();
+    window.addEventListener('online', restoreSession);
+    return () => {
+      current = false;
+      window.removeEventListener('online', restoreSession);
+    };
   }, []);
 
   // Conexión WebSocket al Durable Object `UserAlertHub` para alertas instantáneas de match (RF-08)
@@ -266,7 +285,7 @@ export function App() {
     }
   }
 
-  function handleLogout() {
+  const clearSession = useCallback(() => {
     myAdsRequest.current++;
     setStoredToken(null);
     setUser(null);
@@ -274,9 +293,28 @@ export function App() {
     setMyAds([]);
     setMyAdsStatus('loading');
     setShowAlerts(false);
+    setMobileMenuOpen(false);
+    setAuthPurpose(null);
+    setPendingContact(null);
+    setPublishOpen(false);
+    setAdminOpen(false);
+    setChatAd(null);
+    setSelectedAd(null);
+    setAdvertiser(null);
     setTab('explore');
     window.scrollTo(0, 0);
-  }
+  }, []);
+
+  useEffect(() => {
+    function handleExpiration() {
+      clearSession();
+      setToast('Tu sesión venció. Vuelve a iniciar sesión para continuar.');
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpiration);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpiration);
+  }, [clearSession]);
+
+  const closeMobileMenu = useCallback(() => setMobileMenuOpen(false), []);
 
   async function saveProfile(profile: Pick<UserDTO, 'name' | 'district'>) {
     const currentToken = getStoredToken();
@@ -293,7 +331,6 @@ export function App() {
   const displayedAds = clientSearch ? othersAds.slice((currentPage - 1) * catalogPageSize, currentPage * catalogPageSize) : othersAds;
   const accountArea = tab !== 'explore';
   const hasCatalogCriteria = Boolean(appliedQuery || typeFilter || filters.district || filters.category || filters.featured || hasPriceOrOrder(filters));
-  const sectionTitles = { explore: 'Explorar avisos', account: 'Mi cuenta', mine: 'Mis publicaciones', boost: 'PubliGo Boost', saved: 'Guardados' };
 
   return (
     <div className="min-h-dvh pb-12 lg:pl-60">
@@ -302,7 +339,7 @@ export function App() {
         catalogView={typeFilter}
         user={user}
         mobileOpen={mobileMenuOpen}
-        onMobileClose={() => setMobileMenuOpen(false)}
+        onMobileClose={closeMobileMenu}
         onExplore={changeCatalogView}
         onAccount={() => user ? goToSection('account') : setAuthPurpose('sign-in')}
         onPublications={() => goToSection('mine')}
@@ -318,16 +355,14 @@ export function App() {
               type="button"
               aria-label="Abrir menú"
               aria-expanded={mobileMenuOpen}
-              aria-controls="publigo-navigation"
+              aria-controls={mobileMenuOpen ? 'publigo-navigation' : undefined}
               onClick={() => { setShowAlerts(false); setMobileMenuOpen(true); }}
               className="grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-ink hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 lg:hidden"
             >
               <Menu aria-hidden="true" className="size-5" />
             </button>
-            <h1 className="truncate text-sm font-extrabold tracking-tight text-ink sm:text-base">
-              <span className="lg:hidden">PubliGo</span>
-              <span className="hidden lg:inline">{sectionTitles[tab]}</span>
-            </h1>
+            <span className="truncate text-sm font-extrabold tracking-tight text-ink lg:hidden">PubliGo</span>
+            {tab === 'explore' && <span className="hidden text-sm font-semibold text-muted lg:block">Explorar</span>}
           </div>
 
           <div className="flex items-center gap-2">
@@ -436,8 +471,7 @@ export function App() {
           onOpenBoost={() => goToSection('boost')}
           onExplore={() => goToSection('explore')}
           onOpenAds={() => goToSection('mine')}
-          onPublish={() => setPublishOpen(true)}
-          onLogout={handleLogout}
+          onLogout={clearSession}
           onRetryAds={() => void loadMine()}
           onSaveProfile={saveProfile}
         />
@@ -586,6 +620,7 @@ export function App() {
         onAuthenticated={(account, contactPhone) => {
           setUser(account);
           setPhone(contactPhone);
+          if (authPurpose === 'sign-in') goToSection('account');
           if (authPurpose === 'publish') setPublishOpen(true);
           if (authPurpose === 'contact' && pendingContact && pendingContact.userId !== account.id) {
             setSelectedAd(null);
