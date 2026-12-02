@@ -3,16 +3,19 @@ import { X, Building2, User } from 'lucide-react';
 import { AYACUCHO_DISTRICTS, type AyacuchoDistrict, type UserDTO } from '@anunciaedge/shared';
 import { api, setStoredToken } from '../lib/api.js';
 import { TurnstileWidget } from './TurnstileWidget.js';
+import { PhoneField } from './PhoneField.js';
 
 interface AuthModalProps {
   open: boolean;
+  initialMode?: 'login' | 'register';
   onClose: () => void;
-  onAuthenticated: (user: UserDTO) => void;
+  onAuthenticated: (user: UserDTO, phone: string) => void;
 }
 
-export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+export function AuthModal({ open, initialMode = 'register', onClose, onAuthenticated }: AuthModalProps) {
+  const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'client' | 'mype'>('mype');
@@ -34,7 +37,8 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
           : await api.login({ email, password });
 
       setStoredToken(result.data.token);
-      onAuthenticated(result.data.user);
+      onAuthenticated(result.data.user, mode === 'register' ? phone : '');
+      setPhone('');
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de autenticación');
@@ -45,14 +49,18 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">
             {mode === 'register' ? 'Crear cuenta en AnunciaEdge' : 'Iniciar sesión'}
           </h2>
           <button
             type="button"
-            onClick={onClose}
+            aria-label="Cerrar"
+            onClick={() => {
+              setPhone('');
+              onClose();
+            }}
             className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
@@ -107,8 +115,8 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                     Cliente / UNSCH
                   </button>
                 </div>
-              </div>
 
+              </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
                   Nombre o negocio
@@ -137,6 +145,10 @@ export function AuthModal({ open, onClose, onAuthenticated }: AuthModalProps) {
                     </option>
                   ))}
                 </select>
+              </div>
+              <div>
+                <PhoneField value={phone} onChange={setPhone} required />
+                <p className="mt-1 text-xs text-slate-600">En esta vista previa se borra al cerrar sesión o recargar la página.</p>
               </div>
             </>
           )}

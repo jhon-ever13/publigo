@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import {
   ArrowLeft, ArrowRight, CalendarDays, CircleCheck, Clock3, LayoutList, LogOut,
-  Mail, MapPin, Pencil, Plus,
+  Mail, MapPin, Pencil, Plus, Smartphone, Zap,
 } from 'lucide-react';
 import { AYACUCHO_DISTRICTS, type AdDTO, type UserDTO } from '@anunciaedge/shared';
+import { PhoneField } from './PhoneField.js';
 
 const accountLabels = { client: 'Cuenta personal', mype: 'Cuenta MYPE', admin: 'Administración' };
 const localDate = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' });
@@ -13,6 +14,9 @@ interface AccountPageProps {
   user: UserDTO;
   ads: AdDTO[];
   adsStatus: 'loading' | 'ready' | 'error';
+  phone: string;
+  onPhoneChange: (phone: string) => void;
+  onOpenBoost: () => void;
   onExplore: () => void;
   onOpenAds: () => void;
   onPublish: () => void;
@@ -22,7 +26,8 @@ interface AccountPageProps {
 }
 
 export function AccountPage({
-  user, ads, adsStatus, onExplore, onOpenAds, onPublish, onLogout, onRetryAds, onSaveProfile,
+  user, ads, adsStatus, phone, onPhoneChange, onOpenBoost, onExplore, onOpenAds,
+  onPublish, onLogout, onRetryAds, onSaveProfile,
 }: AccountPageProps) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user.name);
@@ -122,6 +127,26 @@ export function AccountPage({
           </dl>
         )}
       </section>
+
+      <div className="mt-5 grid gap-5 md:grid-cols-2">
+        <section aria-labelledby="account-contact" className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <h3 id="account-contact" className="flex items-center gap-2 text-lg font-extrabold text-slate-950">
+            <Smartphone aria-hidden="true" className="size-5 text-amber-700" /> Contacto para tus avisos
+          </h3>
+          <p className="mb-4 mt-1 text-sm text-slate-600">El celular solo se muestra en esta vista previa y se borra al recargar la página.</p>
+          <PhoneField value={phone} onChange={onPhoneChange} />
+        </section>
+
+        <section aria-labelledby="account-boost" className="flex flex-col items-start rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-sm sm:p-6">
+          <h3 id="account-boost" className="flex items-center gap-2 text-lg font-extrabold text-slate-950">
+            <Zap aria-hidden="true" className="size-5 text-amber-700" /> PubliGo Boost
+          </h3>
+          <p className="mb-4 mt-1 text-sm text-slate-700">Consulta cómo se verá la recarga para destacar tus avisos.</p>
+          <button type="button" onClick={onOpenBoost} className="mt-auto inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-bold text-white hover:bg-slate-700">
+            Ver recarga <ArrowRight aria-hidden="true" className="size-4" />
+          </button>
+        </section>
+      </div>
 
       <section aria-labelledby="account-activity" className="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-x-4">

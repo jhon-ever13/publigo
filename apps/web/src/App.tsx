@@ -5,18 +5,12 @@ import {
   Flame,
   MapPin,
   Plus,
-  Search,
   Shield,
-  Sparkles,
   User as UserIcon,
 } from 'lucide-react';
 import {
-  AD_CATEGORIES,
-  AYACUCHO_DISTRICTS,
-  type AdCategory,
   type AdDTO,
   type AdType,
-  type AyacuchoDistrict,
   type MatchAlertDTO,
   type UserDTO,
 } from '@anunciaedge/shared';
@@ -27,28 +21,34 @@ import { AdDetailModal } from './components/AdDetailModal.js';
 import { ChatModal } from './components/ChatModal.js';
 import { AdminDrawer } from './components/AdminDrawer.js';
 import { AccountPage } from './components/AccountPage.js';
+import { BoostPage } from './components/BoostPage.js';
+import { CatalogToolbar, type CatalogFilters } from './components/CatalogToolbar.js';
+
+const emptyCatalogFilters: CatalogFilters = { district: '', category: '' };
 
 export function App() {
   const [user, setUser] = useState<UserDTO | null>(null);
-  const [tab, setTab] = useState<'explore' | 'mine' | 'account'>('explore');
+  const [tab, setTab] = useState<'explore' | 'mine' | 'account' | 'boost'>('explore');
+  const [phone, setPhone] = useState('');
   const [ads, setAds] = useState<AdDTO[]>([]);
   const [myAds, setMyAds] = useState<AdDTO[]>([]);
   const [myAdsStatus, setMyAdsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const myAdsRequest = useRef(0);
+  const catalogRequest = useRef(0);
   const [cacheState, setCacheState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [typeFilter, setTypeFilter] = useState<AdType | ''>('');
-  const [districtFilter, setDistrictFilter] = useState<AyacuchoDistrict | ''>('');
-  const [categoryFilter, setCategoryFilter] = useState<AdCategory | ''>('');
+  const [filters, setFilters] = useState(emptyCatalogFilters);
   const [searchQuery, setSearchQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
   const [semanticMode, setSemanticMode] = useState(false);
 
   const [alerts, setAlerts] = useState<MatchAlertDTO[]>([]);
   const [showAlerts, setShowAlerts] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [authOpen, setAuthOpen] = useState(false);
+  const [authPurpose, setAuthPurpose] = useState<'sign-in' | 'mine' | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [selectedAd, setSelectedAd] = useState<AdDTO | null>(null);
@@ -91,33 +91,27 @@ export function App() {
   }, [user]);
 
   const loadCatalog = useCallback(async () => {
+    const request = ++catalogRequest.current;
     setLoading(true);
     try {
-      if (semanticMode && searchQuery.trim().length >= 2) {
-        const res = await api.semanticSearch({
-          q: searchQuery.trim(),
-          type: typeFilter || undefined,
-          district: districtFilter || undefined,
-          category: categoryFilter || undefined,
-        });
-        setAds(res.data.items);
-        setCacheState(res.cacheHeader ?? res.data.cache);
-      } else {
-        const res = await api.listAds({
-          type: typeFilter || undefined,
-          district: districtFilter || undefined,
-          category: categoryFilter || undefined,
-          q: searchQuery.trim() || undefined,
-        });
-        setAds(res.data.items);
-        setCacheState(res.cacheHeader ?? res.data.cache);
-      }
+      const params = {
+        type: typeFilter || undefined,
+        district: filters.district || undefined,
+        category: filters.category || undefined,
+      };
+      const res = semanticMode && appliedQuery.length >= 2
+        ? await api.semanticSearch({ ...params, q: appliedQuery })
+        : await api.listAds({ ...params, q: appliedQuery || undefined });
+      if (request !== catalogRequest.current) return;
+      setAds(res.data.items);
+      setCacheState(res.cacheHeader ?? res.data.cache);
     } catch (err) {
+      if (request !== catalogRequest.current) return;
       setToast(err instanceof Error ? err.message : 'Error al cargar catálogo');
     } finally {
-      setLoading(false);
+      if (request === catalogRequest.current) setLoading(false);
     }
-  }, [categoryFilter, districtFilter, searchQuery, semanticMode, typeFilter]);
+  }, [appliedQuery, filters, semanticMode, typeFilter]);
 
   const loadMine = useCallback(async () => {
     if (!user) return;
@@ -140,6 +134,13 @@ export function App() {
   }, [loadCatalog]);
 
   useEffect(() => {
+    const query = searchQuery.trim();
+    if (query === appliedQuery) return;
+    const timer = window.setTimeout(() => setAppliedQuery(query), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, appliedQuery]);
+
+  useEffect(() => {
     if (tab === 'mine' || tab === 'account') {
       void loadMine();
     }
@@ -153,13 +154,31 @@ export function App() {
 
   function handleSearchSubmit(e: FormEvent) {
     e.preventDefault();
-    void loadCatalog();
+    const query = searchQuery.trim();
+    if (query === appliedQuery) void loadCatalog();
+    else setAppliedQuery(query);
+  }
+
+  function changeSearchQuery(query: string) {
+    setSearchQuery(query);
+    if (!query.trim()) setAppliedQuery('');
+  }
+
+  function changeCatalogView(view: AdType | '' | 'mine') {
+    if (view === 'mine') {
+      if (user) setTab('mine');
+      else setAuthPurpose('mine');
+      return;
+    }
+    setTab('explore');
+    setTypeFilter(view);
   }
 
   function handleLogout() {
     myAdsRequest.current++;
     setStoredToken(null);
     setUser(null);
+    setPhone('');
     setMyAds([]);
     setMyAdsStatus('loading');
     setShowAlerts(false);
@@ -177,6 +196,8 @@ export function App() {
   }
 
   const displayedAds = tab === 'explore' ? ads : myAds;
+  const accountArea = tab === 'account' || tab === 'boost';
+  const hasCatalogCriteria = Boolean(appliedQuery || typeFilter || filters.district || filters.category);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
@@ -262,7 +283,7 @@ export function App() {
               title="Publicar"
               onClick={() => {
                 if (!user) {
-                  setAuthOpen(true);
+                  setAuthPurpose('sign-in');
                   return;
                 }
                 setPublishOpen(true);
@@ -283,7 +304,7 @@ export function App() {
                 aria-label="Mi cuenta"
                 title="Mi cuenta"
                 aria-current={tab === 'account' ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold ${tab === 'account' ? 'bg-amber-200 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold ${accountArea ? 'bg-amber-200 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
               >
                 <UserIcon aria-hidden="true" className="h-4 w-4" />
                 <span className="hidden min-[375px]:inline">Mi cuenta</span>
@@ -291,7 +312,7 @@ export function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => setAuthOpen(true)}
+                onClick={() => setAuthPurpose('sign-in')}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700"
               >
                 <UserIcon className="h-3.5 w-3.5" /> Ingresar
@@ -301,117 +322,19 @@ export function App() {
         </div>
       </header>
 
-      {/* Banner de búsqueda semántica y filtros de Ayacucho */}
-      {tab !== 'account' && <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl space-y-3 px-4 py-4">
-          <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-              <input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  semanticMode
-                    ? 'Ej. "Busco cuarto cerca a la UNSCH" o "arreglar mi PC urgente"...'
-                    : 'Buscar ofertas o necesidades en Ayacucho...'
-                }
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm focus:border-amber-500 focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSemanticMode((m) => !m)}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition ${
-                semanticMode
-                  ? 'border-violet-500 bg-violet-50 text-violet-800'
-                  : 'border-slate-200 bg-white text-slate-600'
-              }`}
-            >
-              <Sparkles className="h-4 w-4" />
-              {semanticMode ? 'Búsqueda IA (Vectorize)' : 'Activar IA'}
-            </button>
-
-            <button
-              type="submit"
-              className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
-            >
-              Buscar
-            </button>
-          </form>
-
-          {/* Conmutador Bidireccional + Distritos de Ayacucho */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('explore');
-                  setTypeFilter('');
-                }}
-                className={`rounded-lg px-3 py-1.5 ${tab === 'explore' && typeFilter === '' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}`}
-              >
-                Todos
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('explore');
-                  setTypeFilter('offer');
-                }}
-                className={`rounded-lg px-3 py-1.5 ${tab === 'explore' && typeFilter === 'offer' ? 'bg-amber-500 text-white' : 'text-slate-600'}`}
-              >
-                Ofrezco
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTab('explore');
-                  setTypeFilter('need');
-                }}
-                className={`rounded-lg px-3 py-1.5 ${tab === 'explore' && typeFilter === 'need' ? 'bg-emerald-600 text-white' : 'text-slate-600'}`}
-              >
-                Necesito
-              </button>
-              {user && (
-                <button
-                  type="button"
-                  onClick={() => setTab('mine')}
-                  className={`rounded-lg px-3 py-1.5 ${tab === 'mine' ? 'bg-slate-900 text-white' : 'text-slate-600'}`}
-                >
-                  Mis avisos
-                </button>
-              )}
-            </div>
-
-            <select
-              value={districtFilter}
-              onChange={(e) => setDistrictFilter(e.target.value as AyacuchoDistrict | '')}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
-            >
-              <option value="">Todos los distritos (Ayacucho)</option>
-              {AYACUCHO_DISTRICTS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value as AdCategory | '')}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700"
-            >
-              <option value="">Todas las categorías</option>
-              {AD_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </section>}
+      {!accountArea && (
+        <CatalogToolbar
+          view={tab === 'mine' ? 'mine' : typeFilter}
+          onViewChange={changeCatalogView}
+          query={searchQuery}
+          onQueryChange={changeSearchQuery}
+          onSearch={handleSearchSubmit}
+          semanticMode={semanticMode}
+          onSemanticChange={() => setSemanticMode((enabled) => !enabled)}
+          filters={filters}
+          onFiltersChange={setFilters}
+        />
+      )}
 
       {/* Toast flotante */}
       {toast && (
@@ -421,12 +344,23 @@ export function App() {
       )}
 
       {/* Listado de anuncios */}
-      {tab === 'account' && user ? (
+      {tab === 'boost' && user ? (
+        <BoostPage onBack={() => {
+          setTab('account');
+          window.scrollTo(0, 0);
+        }} />
+      ) : tab === 'account' && user ? (
         <AccountPage
           key={user.id}
           user={user}
           ads={myAds}
           adsStatus={myAdsStatus}
+          phone={phone}
+          onPhoneChange={setPhone}
+          onOpenBoost={() => {
+            setTab('boost');
+            window.scrollTo(0, 0);
+          }}
           onExplore={() => {
             setTab('explore');
             window.scrollTo(0, 0);
@@ -441,6 +375,14 @@ export function App() {
           onSaveProfile={saveProfile}
         />
       ) : <main className="mx-auto max-w-6xl px-4 py-6">
+        {tab === 'mine' && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-extrabold text-slate-950">Mis avisos</h2>
+            <button type="button" onClick={() => setPublishOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-400 px-4 text-sm font-bold text-slate-950 hover:bg-amber-300">
+              <Plus aria-hidden="true" className="size-4" /> Publicar aviso
+            </button>
+          </div>
+        )}
         {(tab === 'explore' ? loading : myAdsStatus === 'loading') ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
@@ -453,13 +395,24 @@ export function App() {
             <button type="button" onClick={() => void loadMine()} className="font-bold underline">Reintentar</button>
           </div>
         ) : displayedAds.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center">
             <p className="text-sm font-semibold text-slate-700">
-              {tab === 'mine' ? 'Aún no has publicado avisos.' : 'No se encontraron avisos con esos filtros en Ayacucho.'}
+              {tab === 'mine'
+                ? 'Aún no has publicado avisos.'
+                : hasCatalogCriteria ? 'No encontramos avisos para esta búsqueda.' : 'Todavía no hay avisos disponibles.'}
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Publica una oferta o una solicitud ("Necesito...") para que el motor semántico encuentre coincidencias.
-            </p>
+            {tab === 'explore' && hasCatalogCriteria && (
+              <>
+                <p className="mt-1 text-sm text-slate-600">Prueba con otras palabras o vuelve a ver todos los avisos.</p>
+                <button type="button" onClick={() => {
+                  changeSearchQuery('');
+                  setFilters(emptyCatalogFilters);
+                  changeCatalogView('');
+                }} className="mt-2 min-h-11 rounded-xl px-3 text-sm font-bold text-amber-800 underline hover:bg-amber-50">
+                  Ver todos los avisos
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -535,10 +488,21 @@ export function App() {
         )}
       </main>}
 
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthenticated={setUser} />
+      <AuthModal
+        key={authPurpose === 'mine' ? 'mine' : 'default'}
+        open={authPurpose !== null}
+        initialMode={authPurpose === 'mine' ? 'login' : 'register'}
+        onClose={() => setAuthPurpose(null)}
+        onAuthenticated={(account, contactPhone) => {
+          setUser(account);
+          setPhone(contactPhone);
+          if (authPurpose === 'mine') setTab('mine');
+        }}
+      />
       <PublishModal
         open={publishOpen}
         defaultDistrict={user?.district ?? 'Huamanga'}
+        contactPhone={phone}
         onClose={() => setPublishOpen(false)}
         onPublished={(msg) => {
           setToast(msg);
@@ -556,7 +520,7 @@ export function App() {
         }}
         onRequireAuth={() => {
           setSelectedAd(null);
-          setAuthOpen(true);
+          setAuthPurpose('sign-in');
         }}
         onRefreshCatalog={() => {
           void loadCatalog();

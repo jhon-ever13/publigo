@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Sparkles, Upload, X } from 'lucide-react';
+import { MessageCircle, Sparkles, Upload, X } from 'lucide-react';
 import {
   AD_CATEGORIES,
   AYACUCHO_DISTRICTS,
@@ -15,6 +15,7 @@ import { TurnstileWidget } from './TurnstileWidget.js';
 interface PublishModalProps {
   open: boolean;
   defaultDistrict: AyacuchoDistrict;
+  contactPhone: string;
   onClose: () => void;
   onPublished: (message: string) => void;
 }
@@ -22,6 +23,7 @@ interface PublishModalProps {
 export function PublishModal({
   open,
   defaultDistrict,
+  contactPhone,
   onClose,
   onPublished,
 }: PublishModalProps) {
@@ -110,7 +112,7 @@ export function PublishModal({
           <div>
             <h2 className="text-lg font-bold text-slate-900">Publicar aviso en Ayacucho</h2>
             <p className="text-xs text-slate-500">
-              Se guarda en D1, fotos WebP en R2 y moderación + match semántico vía Queues.
+              Describe lo que ofreces o necesitas y agrega fotos de tu aviso.
             </p>
           </div>
           <button
@@ -255,6 +257,16 @@ export function PublishModal({
               />
             </label>
           </div>
+
+          <section aria-labelledby="publish-contact" className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <h3 id="publish-contact" className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <MessageCircle aria-hidden="true" className="size-4 text-amber-700" /> Contacto del aviso
+            </h3>
+            <p className="mt-1 text-xs text-slate-700">Las personas interesadas podrán escribirte por el chat de la aplicación.</p>
+            {/^9[0-9]{8}$/.test(contactPhone) && (
+              <p className="mt-2 text-xs text-slate-600">Vista previa privada del celular <span className="font-semibold">+51 {contactPhone}</span></p>
+            )}
+          </section>
 
           <TurnstileWidget onVerify={setTurnstileToken} />
 
