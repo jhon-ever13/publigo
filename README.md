@@ -42,7 +42,7 @@ npm run dev:web
 
 ### Cuentas Demo Locales (tras `npm run db:seed:local`)
 
-Todas usan la contraseña **`Anuncia2026!`**:
+Todas usan la contraseña **`*************`**:
 
 | Rol | Correo | Distrito |
 | :--- | :--- | :--- |
