@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ArrowLeft, Megaphone, MessageCircle, Package, Search, Sparkles, Upload, X } from 'lucide-react';
 import {
   AD_CATEGORIES,
@@ -11,11 +11,14 @@ import {
 import { api } from '../lib/api.js';
 import { compressImageToWebP } from '../lib/imageCompress.js';
 import { TurnstileWidget } from './TurnstileWidget.js';
+import { PhoneField } from './PhoneField.js';
+import { publicAdContact, withPublicWhatsApp } from '../lib/marketplace.js';
 
 interface PublishModalProps {
   open: boolean;
   defaultDistrict: AyacuchoDistrict;
   contactPhone: string;
+  authorName?: string;
   onClose: () => void;
   onPublished: (message: string) => void;
 }
@@ -24,6 +27,7 @@ export function PublishModal({
   open,
   defaultDistrict,
   contactPhone,
+  authorName,
   onClose,
   onPublished,
 }: PublishModalProps) {
@@ -35,11 +39,23 @@ export function PublishModal({
   const [district, setDistrict] = useState<AyacuchoDistrict>(defaultDistrict);
   const [pricePen, setPricePen] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [preview, setPreview] = useState(false);
+  const [previewPhotos, setPreviewPhotos] = useState<string[]>([]);
+  const [allowWhatsApp, setAllowWhatsApp] = useState(false);
+  const [whatsAppPhone, setWhatsAppPhone] = useState('');
+  const [preparingPhotos, setPreparingPhotos] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [verificationAttempt, setVerificationAttempt] = useState(0);
   const [enhancing, setEnhancing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !preview) return;
+    const urls = files.map((file) => URL.createObjectURL(file));
+    setPreviewPhotos(urls);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [files, open, preview]);
 
   if (!open) return null;
 
@@ -50,6 +66,9 @@ export function PublishModal({
 
   function closePublication() {
     setChoosingType(true);
+    setPreview(false);
+    setPreviewPhotos([]);
+    setAllowWhatsApp(false);
     setError(null);
     setTurnstileToken('');
     onClose();
@@ -57,8 +76,15 @@ export function PublishModal({
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(e.target.files ?? []).slice(0, MAX_AD_IMAGES);
-    const compressed = await Promise.all(selected.map((f) => compressImageToWebP(f)));
-    setFiles(compressed);
+    setPreparingPhotos(true);
+    setError(null);
+    try {
+      setFiles(await Promise.all(selected.map((file) => compressImageToWebP(file))));
+    } catch {
+      setError('No se pudieron preparar las fotos seleccionadas.');
+    } finally {
+      setPreparingPhotos(false);
+    }
   }
 
   async function handleEnhanceWithAI() {
@@ -87,9 +113,22 @@ export function PublishModal({
     }
   }
 
-  async function handleSubmit(e: FormEvent) {
+  function showPreview(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (choosingType || !category || !turnstileToken || enhancing || submitting) return;
+    if (publicAdContact(description).description.length < 15 || title.trim().length < 5) {
+      setError('Escribe un título de al menos 5 caracteres y una descripción de al menos 15.');
+      return;
+    }
+    if (withPublicWhatsApp(description, allowWhatsApp ? whatsAppPhone : '').length > 2000) {
+      setError('Acorta la descripción para que el texto y el contacto entren en el aviso.');
+      return;
+    }
+    setPreview(true);
+    setError(null);
+  }
+
+  async function publishAd() {
+    if (!preview || !category || !turnstileToken || submitting) return;
     setError(null);
     setSubmitting(true);
 
@@ -97,7 +136,7 @@ export function PublishModal({
       const formData = new FormData();
       formData.append('type', type);
       formData.append('title', title);
-      formData.append('description', description);
+      formData.append('description', withPublicWhatsApp(description, allowWhatsApp ? whatsAppPhone : ''));
       formData.append('category', category);
       formData.append('district', district);
       formData.append('pricePen', pricePen);
@@ -132,15 +171,15 @@ export function PublishModal({
             <Megaphone aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-accent-soft p-2.5 text-accent-ink" />
             <div>
               <h2 className="text-xl font-extrabold tracking-tight text-ink">
-                {choosingType ? 'Publicar aviso' : type === 'offer' ? 'Publicar una oferta' : 'Publicar una solicitud'}
+                {preview ? 'Vista previa' : choosingType ? 'Publicar aviso' : type === 'offer' ? 'Publicar una oferta' : 'Publicar una solicitud'}
               </h2>
-              <p className="mt-1 text-sm text-muted">{choosingType ? 'Elige qué quieres publicar.' : type === 'offer' ? 'Describe lo que ofreces y cuánto cuesta.' : 'Explica qué buscas y qué presupuesto tienes.'}</p>
+              <p className="mt-1 text-sm text-muted">{preview ? 'Revisa lo que verán las personas antes de publicar.' : choosingType ? 'Elige qué quieres publicar.' : type === 'offer' ? 'Describe lo que ofreces y cuánto cuesta.' : 'Explica qué buscas y qué presupuesto tienes.'}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={closePublication}
-            disabled={submitting || enhancing}
+            disabled={submitting || enhancing || preparingPhotos}
             aria-label="Cerrar publicación"
             className="pg-close"
           >
@@ -170,7 +209,7 @@ export function PublishModal({
             </button>
           </div>
         ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={showPreview} hidden={preview} className="space-y-4">
           <button type="button" disabled={submitting || enhancing} onClick={() => { setChoosingType(true); setError(null); setTurnstileToken(''); }} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted hover:text-ink">
             <ArrowLeft aria-hidden="true" className="size-4" /> Cambiar tipo de aviso
           </button>
@@ -285,6 +324,7 @@ export function PublishModal({
                 type="file"
                 accept="image/webp,image/jpeg,image/png"
                 multiple
+                disabled={preparingPhotos}
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -296,28 +336,54 @@ export function PublishModal({
               <MessageCircle aria-hidden="true" className="size-4 text-accent-ink" /> Contacto del aviso
             </h3>
             <p className="mt-1 text-xs text-muted">Las personas interesadas podrán escribirte por el chat de la aplicación.</p>
-            {/^9[0-9]{8}$/.test(contactPhone) && (
-              <p className="mt-2 text-xs text-muted">Vista previa privada del celular <span className="font-semibold">+51 {contactPhone}</span></p>
-            )}
+            <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-ink">
+              <input type="checkbox" checked={allowWhatsApp} onChange={(event) => {
+                setAllowWhatsApp(event.target.checked);
+                if (event.target.checked && !whatsAppPhone) setWhatsAppPhone(contactPhone);
+              }} className="size-4 accent-amber-600" />
+              Permitir contacto por WhatsApp
+            </label>
+            {allowWhatsApp && <div className="mt-3 space-y-2">
+              <PhoneField value={whatsAppPhone} onChange={setWhatsAppPhone} required />
+              <p className="text-xs text-muted">El número quedará público en este aviso para que otras personas puedan escribirte.</p>
+            </div>}
           </section>
-
-          <TurnstileWidget key={verificationAttempt} onVerify={setTurnstileToken} />
-
-          {error && (
-            <p className="rounded-xl bg-danger-soft px-3 py-2 text-xs font-medium text-danger-ink">
-              {error}
-            </p>
-          )}
 
           <button
             type="submit"
-            disabled={submitting || enhancing || !turnstileToken}
+            disabled={submitting || enhancing || preparingPhotos}
             className="pg-primary w-full"
           >
-            {submitting ? 'Publicando…' : type === 'offer' ? 'Publicar oferta' : 'Publicar solicitud'}
+            {preparingPhotos ? 'Preparando fotos…' : 'Ver vista previa'}
           </button>
         </form>
         )}
+        {preview && (
+          <div className="space-y-4">
+            <article className="pg-surface overflow-hidden">
+              {previewPhotos[0] && <img src={previewPhotos[0]} alt="Foto principal del aviso" className="aspect-video w-full object-cover" />}
+              {previewPhotos.length > 1 && <div className="flex gap-2 overflow-x-auto px-4 pt-3">
+                {previewPhotos.slice(1).map((photo, index) => <img key={photo} src={photo} alt={`Foto ${index + 2} del aviso`} className="size-14 shrink-0 rounded-md object-cover" />)}
+              </div>}
+              <div className="space-y-2 p-4">
+                <p className="text-xs font-semibold text-muted">{type === 'offer' ? 'Oferta' : 'Solicitud'} · {category} · {district}</p>
+                <h3 className="wrap-anywhere text-xl font-bold text-ink">{title.trim()}</h3>
+                <p className="text-sm font-bold text-ink">{type === 'offer' ? 'Precio' : 'Presupuesto'} · S/ {Number(pricePen).toFixed(2)}</p>
+                {authorName && <p className="text-sm text-muted">{authorName}</p>}
+                <p className="whitespace-pre-wrap wrap-anywhere text-sm text-muted">{publicAdContact(description).description}</p>
+                {allowWhatsApp && <p className="text-sm font-semibold text-success-ink">WhatsApp público · +51 {whatsAppPhone}</p>}
+              </div>
+            </article>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => { setPreview(false); setPreviewPhotos([]); setError(null); }} disabled={submitting} className="min-h-11 rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:bg-subtle">Volver a editar</button>
+              <button type="button" onClick={() => void publishAd()} disabled={submitting || !turnstileToken} className="pg-primary">
+                {submitting ? 'Publicando…' : type === 'offer' ? 'Publicar oferta' : 'Publicar solicitud'}
+              </button>
+            </div>
+          </div>
+        )}
+        {!choosingType && <div className="mt-4"><TurnstileWidget key={verificationAttempt} onVerify={setTurnstileToken} /></div>}
+        {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p>}
       </div>
     </div>
   );

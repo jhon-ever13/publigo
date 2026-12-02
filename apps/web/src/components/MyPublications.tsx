@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowLeft, BarChart3, Pencil, Plus } from 'lucide-react';
+import { ArrowLeft, BarChart3, CircleAlert, Pencil, Plus } from 'lucide-react';
 import { AD_CATEGORIES, AYACUCHO_DISTRICTS, updateAdSchema, type AdDTO } from '@anunciaedge/shared';
 import { api } from '../lib/api.js';
+import { publicAdContact, withPublicWhatsApp } from '../lib/marketplace.js';
 
 const statusLabels: Record<AdDTO['status'], string> = {
   active: 'Activo',
@@ -11,6 +12,17 @@ const statusLabels: Record<AdDTO['status'], string> = {
   expired: 'Vencido',
 };
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-50';
+const statusTones: Record<AdDTO['status'], string> = {
+  active: 'bg-success-soft text-success-ink',
+  pending: 'bg-accent-soft text-accent-ink',
+  paused: 'bg-subtle text-muted',
+  rejected: 'bg-danger-soft text-danger-ink',
+  expired: 'bg-subtle text-muted',
+};
+
+function rejectionReason(ad: AdDTO) {
+  return 'rejectionReason' in ad && typeof ad.rejectionReason === 'string' ? ad.rejectionReason.trim() : '';
+}
 
 interface MyPublicationsProps {
   ads: AdDTO[];
@@ -51,12 +63,19 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
   function save(event: FormEvent<HTMLFormElement>, ad: AdDTO) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const parsed = updateAdSchema.safeParse(Object.fromEntries(form));
+    const { whatsapp, description, ...fields } = Object.fromEntries(form);
+    const contact = String(whatsapp ?? '');
+    const details = publicAdContact(String(description ?? '')).description;
+    if (details.length < 15 || (contact && !/^9[0-9]{8}$/.test(contact))) {
+      setFeedback({ id: ad.id, error: true, message: 'Revisa la descripción y el celular de WhatsApp.' });
+      return;
+    }
+    const parsed = updateAdSchema.safeParse({ ...fields, description: withPublicWhatsApp(details, contact) });
     if (!parsed.success) {
       setFeedback({ id: ad.id, error: true, message: 'Revisa el título, la descripción y el monto ingresados.' });
       return;
     }
-    void update(ad, parsed.data, 'Cambios guardados.');
+    void update(ad, parsed.data, ad.status === 'rejected' ? 'Cambios guardados. El aviso sigue rechazado.' : 'Cambios guardados.');
   }
 
   return (
@@ -92,12 +111,21 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
                 <div className="min-w-0">
                   <p className="flex flex-wrap gap-2 text-xs font-bold text-muted">
                     <span className={ad.type === 'offer' ? 'text-accent-ink' : 'text-success-ink'}>{ad.type === 'offer' ? 'Oferta' : 'Solicitud'}</span>
-                    <span className="rounded-full bg-subtle px-2">{statusLabels[ad.status]}</span>
+                    <span className={`rounded-full px-2 ${statusTones[ad.status]}`}>{statusLabels[ad.status]}</span>
                   </p>
                   <h3 className="mt-1 wrap-anywhere text-lg font-extrabold text-ink">{ad.title}</h3>
                   <p className="mt-1 text-sm text-muted">{ad.district} · S/ {ad.pricePen.toFixed(2)}</p>
                 </div>
               </div>
+              {ad.status === 'rejected' && (
+                <div className="mt-4 rounded-xl border border-danger-line bg-danger-soft p-3 text-sm">
+                  <p className="flex items-center gap-2 font-semibold text-danger-ink">
+                    <CircleAlert aria-hidden="true" className="size-4 shrink-0" /> Motivo del rechazo
+                  </p>
+                  <p className="mt-1 wrap-anywhere text-muted">{rejectionReason(ad) || 'El motivo todavía no está disponible para tu cuenta.'}</p>
+                  <p className="mt-1 text-xs text-muted">El aviso está fuera del catálogo. Puedes editarlo desde esta pantalla.</p>
+                </div>
+              )}
               <div className="mt-4 flex flex-wrap gap-2">
                 <button type="button" disabled={busy} onClick={() => { setEditing(ad.id); setFeedback(null); }} className={action}><Pencil aria-hidden="true" className="size-4" /> Editar</button>
                 {(ad.status === 'active' || ad.status === 'paused') && (
@@ -116,7 +144,11 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
                     <input name="title" defaultValue={ad.title} autoFocus required minLength={5} maxLength={120} className="pg-field mt-1" />
                   </label>
                   <label className="text-sm font-semibold text-ink sm:col-span-2">Descripción
-                    <textarea name="description" defaultValue={ad.description} required minLength={15} maxLength={2000} rows={4} className="pg-field mt-1" />
+                    <textarea name="description" defaultValue={publicAdContact(ad.description).description} required minLength={15} maxLength={2000} rows={4} className="pg-field mt-1" />
+                  </label>
+                  <label className="text-sm font-semibold text-ink sm:col-span-2">WhatsApp público (opcional, +51)
+                    <input name="whatsapp" type="tel" inputMode="numeric" pattern="9[0-9]{8}" maxLength={9} defaultValue={publicAdContact(ad.description).phone} className="pg-field mt-1" />
+                    <span className="mt-1 block text-xs font-normal text-muted">Deja este campo vacío para quitar WhatsApp del aviso.</span>
                   </label>
                   <label className="text-sm font-semibold text-ink">Categoría
                     <select name="category" defaultValue={ad.category} className="pg-field mt-1">

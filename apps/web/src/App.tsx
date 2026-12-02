@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowUpRight,
   Bell,
+  Bookmark,
   Flame,
   Image,
   MapPin,
@@ -24,11 +25,15 @@ import { ChatModal } from './components/ChatModal.js';
 import { AdminDrawer } from './components/AdminDrawer.js';
 import { AccountPage } from './components/AccountPage.js';
 import { BoostPage } from './components/BoostPage.js';
-import { CatalogToolbar, type CatalogFilters } from './components/CatalogToolbar.js';
+import { CatalogToolbar } from './components/CatalogToolbar.js';
 import { MyPublications } from './components/MyPublications.js';
 import { AppSidebar, type AppSection } from './components/AppSidebar.js';
+import { AdvertiserProfile } from './components/AdvertiserProfile.js';
+import { SavedPage } from './components/SavedPage.js';
+import { WhatsAppContact } from './components/WhatsAppContact.js';
+import { catalogParams, emptyCatalogFilters, hasPriceOrOrder, publicAdContact, searchAllAds, type CatalogSearch } from './lib/marketplace.js';
+import { useSavedMarketplace, useSavedSearchChecks } from './lib/savedMarketplace.js';
 
-const emptyCatalogFilters: CatalogFilters = { district: '', category: '', featured: false };
 const catalogPageSize = 18;
 
 export function App() {
@@ -62,6 +67,13 @@ export function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [selectedAd, setSelectedAd] = useState<AdDTO | null>(null);
   const [chatAd, setChatAd] = useState<AdDTO | null>(null);
+  const [advertiser, setAdvertiser] = useState<{ id: string; name: string } | null>(null);
+  const saved = useSavedMarketplace(user?.id);
+  const savedNews = useSavedSearchChecks(saved.searches, user?.id);
+  const unreadSearches = saved.searches.filter(({ id }) => (savedNews.checks.get(id)?.count ?? 0) > 0).length;
+  const previousMatchCounts = useRef<Map<string, number>>(new Map());
+  const clientSearch = (semanticMode && appliedQuery.length >= 2) || hasPriceOrOrder(filters);
+  const serverPage = clientSearch ? 1 : catalogPage;
 
   // Restaurar sesión JWT si existe
   useEffect(() => {
@@ -104,39 +116,31 @@ export function App() {
     setLoading(true);
     setCatalogError('');
     try {
-      const params = {
-        type: typeFilter || undefined,
-        district: filters.district || undefined,
-        category: filters.category || undefined,
-      };
-      const res = semanticMode && appliedQuery.length >= 2
-        ? await api.semanticSearch({ ...params, q: appliedQuery })
-        : await api.listAds({
-          ...params,
-          q: appliedQuery.slice(0, 120) || undefined,
-          featured: filters.featured || undefined,
-          page: catalogPage,
-          limit: catalogPageSize,
-        });
-      if (request !== catalogRequest.current) return;
-      if ('pagination' in res.data) {
-        const lastPage = Math.max(1, Math.ceil(res.data.pagination.total / catalogPageSize));
-        if (catalogPage > lastPage) {
-          setCatalogPage(lastPage);
-          return;
+      const criteria = { query: appliedQuery, type: typeFilter, semantic: semanticMode, filters };
+      if (clientSearch) {
+        const items = await searchAllAds(criteria, () => request === catalogRequest.current);
+        if (request === catalogRequest.current) {
+          setAds(items);
+          setCatalogTotal(items.length);
         }
-        setCatalogTotal(res.data.pagination.total);
-      } else {
-        setCatalogTotal(0);
+        return;
       }
-      setAds(res.data.items.filter((ad) => !filters.featured || ad.isFeatured));
+      const { data } = await api.listAds({ ...catalogParams(criteria), page: serverPage, limit: catalogPageSize });
+      if (request !== catalogRequest.current) return;
+      const lastPage = Math.max(1, Math.ceil(data.pagination.total / catalogPageSize));
+      if (serverPage > lastPage) {
+        setCatalogPage(lastPage);
+        return;
+      }
+      setCatalogTotal(data.pagination.total);
+      setAds(data.items);
     } catch (err) {
       if (request !== catalogRequest.current) return;
       setCatalogError(err instanceof Error ? err.message : 'No se pudieron cargar los avisos.');
     } finally {
       if (request === catalogRequest.current) setLoading(false);
     }
-  }, [appliedQuery, catalogPage, filters, semanticMode, typeFilter]);
+  }, [appliedQuery, clientSearch, filters, semanticMode, serverPage, typeFilter]);
 
   const loadMine = useCallback(async () => {
     if (!user) return;
@@ -180,6 +184,19 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  useEffect(() => {
+    if (savedNews.checks.size === 0) return;
+    const next = new Map<string, number>();
+    let hasNews = false;
+    for (const { id } of saved.searches) {
+      const count = savedNews.checks.get(id)?.count ?? 0;
+      next.set(id, count);
+      if (count > (previousMatchCounts.current.get(id) ?? 0)) hasNews = true;
+    }
+    previousMatchCounts.current = next;
+    if (hasNews) setToast('Hay avisos nuevos en tus búsquedas guardadas.');
+  }, [saved.searches, savedNews.checks]);
+
   function handleSearchSubmit(e: FormEvent) {
     e.preventDefault();
     const query = searchQuery.trim();
@@ -202,6 +219,14 @@ export function App() {
     goToSection('explore');
     setTypeFilter(view);
     setCatalogPage(1);
+  }
+
+  function openSavedSearch(search: CatalogSearch) {
+    changeCatalogView(search.type);
+    setSearchQuery(search.query);
+    setAppliedQuery(search.query);
+    setFilters(search.filters);
+    setSemanticMode(search.semantic);
   }
 
   function goToSection(section: AppSection) {
@@ -262,10 +287,13 @@ export function App() {
     setToast('Perfil actualizado.');
   }
 
-  const displayedAds = ads.filter((ad) => ad.userId !== user?.id);
+  const othersAds = ads.filter((ad) => ad.userId !== user?.id);
+  const totalForPagination = clientSearch ? othersAds.length : catalogTotal;
+  const currentPage = Math.min(catalogPage, Math.max(1, Math.ceil(totalForPagination / catalogPageSize)));
+  const displayedAds = clientSearch ? othersAds.slice((currentPage - 1) * catalogPageSize, currentPage * catalogPageSize) : othersAds;
   const accountArea = tab !== 'explore';
-  const hasCatalogCriteria = Boolean(appliedQuery || typeFilter || filters.district || filters.category || filters.featured);
-  const sectionTitles = { explore: 'Explorar avisos', account: 'Mi cuenta', mine: 'Mis publicaciones', boost: 'PubliGo Boost' };
+  const hasCatalogCriteria = Boolean(appliedQuery || typeFilter || filters.district || filters.category || filters.featured || hasPriceOrOrder(filters));
+  const sectionTitles = { explore: 'Explorar avisos', account: 'Mi cuenta', mine: 'Mis publicaciones', boost: 'PubliGo Boost', saved: 'Guardados' };
 
   return (
     <div className="min-h-dvh pb-12 lg:pl-60">
@@ -278,6 +306,8 @@ export function App() {
         onExplore={changeCatalogView}
         onAccount={() => user ? goToSection('account') : setAuthPurpose('sign-in')}
         onPublications={() => goToSection('mine')}
+        onSaved={() => goToSection('saved')}
+        unreadSearches={unreadSearches}
         onPublish={startPublishing}
         onAdmin={() => setAdminOpen(true)}
       />
@@ -364,6 +394,10 @@ export function App() {
             setCatalogPage(1);
             setFilters(next);
           }}
+          onSaveSearch={() => {
+            saved.saveSearch({ query: searchQuery.trim(), type: typeFilter, semantic: semanticMode, filters });
+            setToast('Búsqueda guardada en este navegador.');
+          }}
         />
       )}
 
@@ -375,7 +409,21 @@ export function App() {
       )}
 
       {/* Listado de anuncios */}
-      {tab === 'boost' && user ? (
+      {tab === 'saved' ? (
+        <SavedPage
+          key={user?.id ?? 'guest'}
+          adIds={saved.ads}
+          searches={saved.searches}
+          checks={savedNews.checks}
+          checking={savedNews.checking}
+          onRefreshChecks={savedNews.refreshChecks}
+          onOpenAd={openCatalogAd}
+          onRemoveAd={saved.toggleAd}
+          onOpenSearch={openSavedSearch}
+          onRemoveSearch={saved.removeSearch}
+          onMarkSeen={saved.markSearchSeen}
+        />
+      ) : tab === 'boost' && user ? (
         <BoostPage onBack={() => goToSection('account')} />
       ) : tab === 'account' && user ? (
         <AccountPage
@@ -485,7 +533,7 @@ export function App() {
                   <h3 className="line-clamp-2 wrap-anywhere text-base font-bold text-ink">
                     {ad.title}
                   </h3>
-                  <p className="mt-1 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-muted">{ad.description}</p>
+                  <p className="mt-1 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-muted">{publicAdContact(ad.description).description}</p>
                   <p className="mb-4 mt-3 flex items-center gap-1.5 text-xs text-muted">
                     <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-quiet" />
                     <span>{ad.district} · {ad.category}</span>
@@ -497,8 +545,9 @@ export function App() {
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <button type="button" onClick={() => startContact(ad)} aria-label={`Contactar por ${ad.title}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink hover:bg-subtle">
-                      <MessageCircle aria-hidden="true" className="size-4" /> Contactar
+                      <MessageCircle aria-hidden="true" className="size-4" /> Chat
                     </button>
+                    <WhatsAppContact ad={ad} />
                     <button
                       type="button"
                       onClick={() => openCatalogAd(ad)}
@@ -507,17 +556,21 @@ export function App() {
                     >
                       Ver detalle <ArrowUpRight aria-hidden="true" className="size-3.5" />
                     </button>
+                    <button type="button" aria-pressed={saved.ads.includes(ad.id)} aria-label={`Guardar aviso: ${ad.title}`} onClick={() => saved.toggleAd(ad.id)}
+                      className="ml-auto grid size-11 place-items-center rounded-lg text-muted hover:bg-subtle aria-pressed:bg-accent-soft aria-pressed:text-accent-ink">
+                      <Bookmark aria-hidden="true" className="size-4" />
+                    </button>
                   </div>
                 </div>
               </article>
             ))}
           </div>
         )}
-        {!loading && !catalogError && catalogTotal > catalogPageSize && (
+        {!loading && !catalogError && totalForPagination > catalogPageSize && (
           <nav aria-label="Páginas del catálogo" className="mt-6 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" disabled={catalogPage === 1} onClick={() => setCatalogPage((page) => page - 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Anterior</button>
-            <span className="text-sm text-muted">Página {catalogPage} de {Math.ceil(catalogTotal / catalogPageSize)}</span>
-            <button type="button" disabled={catalogPage * catalogPageSize >= catalogTotal} onClick={() => setCatalogPage((page) => page + 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Siguiente</button>
+            <button type="button" disabled={currentPage === 1} onClick={() => setCatalogPage(currentPage - 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Anterior</button>
+            <span className="text-sm text-muted">Página {currentPage} de {Math.ceil(totalForPagination / catalogPageSize)}</span>
+            <button type="button" disabled={currentPage * catalogPageSize >= totalForPagination} onClick={() => setCatalogPage(currentPage + 1)} className="min-h-11 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold disabled:opacity-50">Siguiente</button>
           </nav>
         )}
       </main>}
@@ -545,6 +598,7 @@ export function App() {
         open={publishOpen}
         defaultDistrict={user?.district ?? 'Huamanga'}
         contactPhone={phone}
+        authorName={user?.name}
         onClose={() => setPublishOpen(false)}
         onPublished={(msg) => {
           setToast(msg);
@@ -559,11 +613,18 @@ export function App() {
         onClose={() => setSelectedAd(null)}
         onOpenChat={startContact}
         onOpenRelated={openCatalogAd}
+        onOpenAdvertiser={(ad) => setAdvertiser({ id: ad.userId, name: ad.authorName ?? 'Anunciante' })}
         onRefreshCatalog={() => {
           void loadCatalog();
           void loadMine();
         }}
       />
+      {advertiser && (
+        <AdvertiserProfile key={advertiser.id} author={advertiser} onClose={() => setAdvertiser(null)} onOpenAd={(ad) => {
+          setAdvertiser(null);
+          openCatalogAd(ad);
+        }} />
+      )}
       <ChatModal ad={chatAd} currentUser={user} onClose={() => setChatAd(null)} />
       {adminOpen && user?.role === 'admin' && (
         <AdminDrawer onClose={() => setAdminOpen(false)} onReviewed={() => void loadCatalog()} />

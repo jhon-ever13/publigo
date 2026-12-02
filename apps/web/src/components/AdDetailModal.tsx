@@ -8,6 +8,9 @@ import {
   type UserDTO,
 } from '@anunciaedge/shared';
 import { api } from '../lib/api.js';
+import { publicAdContact } from '../lib/marketplace.js';
+import { WhatsAppContact } from './WhatsAppContact.js';
+import { ReportAd } from './ReportAd.js';
 
 interface AdDetailModalProps {
   ad: AdDTO | null;
@@ -15,6 +18,7 @@ interface AdDetailModalProps {
   onClose: () => void;
   onOpenChat: (ad: AdDTO) => void;
   onOpenRelated: (ad: AdDTO) => void;
+  onOpenAdvertiser: (ad: AdDTO) => void;
   onRefreshCatalog: () => void;
 }
 
@@ -24,6 +28,7 @@ export function AdDetailModal({
   onClose,
   onOpenChat,
   onOpenRelated,
+  onOpenAdvertiser,
   onRefreshCatalog,
 }: AdDetailModalProps) {
   const [matches, setMatches] = useState<AdMatchDTO[]>([]);
@@ -168,7 +173,7 @@ export function AdDetailModal({
         )}
 
         <p className="mb-4 whitespace-pre-wrap text-sm leading-relaxed text-muted">
-          {ad.description}
+          {publicAdContact(ad.description).description}
         </p>
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-canvas p-4">
@@ -178,18 +183,20 @@ export function AdDetailModal({
             </p>
             <p className="text-2xl font-extrabold text-ink">S/ {ad.pricePen.toFixed(2)}</p>
             {ad.authorName && (
-              <p className="text-xs text-quiet">Publicado por {ad.authorName}</p>
+              <button type="button" onClick={() => onOpenAdvertiser(ad)} className="min-h-10 text-left text-sm font-semibold text-muted underline hover:text-ink">
+                Ver perfil de {ad.authorName}
+              </button>
             )}
           </div>
 
-          {!isOwner && ad.status === 'active' && <button
-            type="button"
-            onClick={() => onOpenChat(ad)}
-            className="pg-primary"
-          >
-            <MessageCircle className="h-4 w-4" />
-            Contactar por chat
-          </button>}
+          {!isOwner && ad.status === 'active' && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => onOpenChat(ad)} className="pg-primary">
+                <MessageCircle aria-hidden="true" className="size-4" /> Chat de PubliGo
+              </button>
+              <WhatsAppContact ad={ad} />
+            </div>
+          )}
         </div>
 
         {/* Destacar campaña con Cloudflare Workflows (RF-09) */}
@@ -253,6 +260,7 @@ export function AdDetailModal({
             </div>
           </div>
         )}
+        {!isOwner && ad.status === 'active' && <ReportAd key={currentUser?.id ?? 'guest'} adId={ad.id} userId={currentUser?.id} />}
       </div>
     </div>
   );

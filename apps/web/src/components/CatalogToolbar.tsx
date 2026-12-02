@@ -1,12 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
-import { AD_CATEGORIES, AYACUCHO_DISTRICTS, type AdCategory, type AdType, type AyacuchoDistrict } from '@anunciaedge/shared';
-
-export interface CatalogFilters {
-  district: AyacuchoDistrict | '';
-  category: AdCategory | '';
-  featured: boolean;
-}
+import { Bookmark, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { AD_CATEGORIES, AYACUCHO_DISTRICTS, type AdType } from '@anunciaedge/shared';
+import { emptyCatalogFilters, type CatalogFilters } from '../lib/marketplace.js';
 
 type CatalogView = AdType | '';
 
@@ -28,18 +23,41 @@ interface CatalogToolbarProps {
   onSemanticChange: () => void;
   filters: CatalogFilters;
   onFiltersChange: (filters: CatalogFilters) => void;
+  onSaveSearch: () => void;
 }
 
 export function CatalogToolbar({
-  view, query, onQueryChange, onSearch, semanticMode, onSemanticChange, filters, onFiltersChange,
+  view, query, onQueryChange, onSearch, semanticMode, onSemanticChange, filters, onFiltersChange, onSaveSearch,
 }: CatalogToolbarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [priceError, setPriceError] = useState('');
   const queryInput = useRef<HTMLInputElement>(null);
-  const filterCount = Number(Boolean(filters.district)) + Number(Boolean(filters.category)) + Number(filters.featured);
+  const priceFilter = filters.minPrice !== undefined || filters.maxPrice !== undefined;
+  const filterCount = Number(Boolean(filters.district)) + Number(Boolean(filters.category)) + Number(filters.featured) + Number(priceFilter) + Number(filters.sort !== 'recommended');
+
+  function applyPrice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const minimum = String(fields.get('minimum') ?? '');
+    const maximum = String(fields.get('maximum') ?? '');
+    const minPrice = minimum === '' ? undefined : Number(minimum);
+    const maxPrice = maximum === '' ? undefined : Number(maximum);
+    if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+      setPriceError('El precio mínimo debe ser menor o igual al máximo.');
+      return;
+    }
+    setPriceError('');
+    onFiltersChange({ ...filters, minPrice, maxPrice });
+  }
 
   return (
     <section aria-labelledby="catalog-title" className="mx-auto max-w-6xl space-y-4 px-4 pt-6 sm:px-6 sm:pt-8">
-      <h2 id="catalog-title" className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{viewTitles[view]}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="catalog-title" className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">{viewTitles[view]}</h2>
+        <button type="button" onClick={onSaveSearch} className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-muted hover:bg-subtle ${focusRing}`}>
+          <Bookmark aria-hidden="true" className="size-4" /> Guardar búsqueda
+        </button>
+      </div>
       <div className="space-y-3">
         <div className="flex flex-col gap-2 sm:flex-row">
           <form role="search" onSubmit={onSearch} className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-line-strong bg-surface px-2 focus-within:border-accent-ink">
@@ -122,6 +140,24 @@ export function CatalogToolbar({
               <input type="checkbox" checked={filters.featured} onChange={(event) => onFiltersChange({ ...filters, featured: event.target.checked })} className="size-4 accent-amber-700" />
               Solo destacados
             </label>
+            <label className="text-sm font-semibold text-ink sm:col-span-2">Ordenar por
+              <select value={filters.sort} onChange={(event) => onFiltersChange({ ...filters, sort: event.target.value as CatalogFilters['sort'] })} className={fieldClass}>
+                <option value="recommended">Relevancia</option>
+                <option value="recent">Más recientes</option>
+                <option value="price-asc">Menor precio primero</option>
+                <option value="price-desc">Mayor precio primero</option>
+              </select>
+            </label>
+            <form key={`${filters.minPrice}:${filters.maxPrice}`} onSubmit={applyPrice} className="grid grid-cols-2 gap-2 sm:col-span-2">
+              <label className="text-sm font-semibold text-ink">Mínimo (S/)
+                <input type="number" name="minimum" min="0" step="0.01" defaultValue={filters.minPrice} className={fieldClass} />
+              </label>
+              <label className="text-sm font-semibold text-ink">Máximo (S/)
+                <input type="number" name="maximum" min="0" step="0.01" defaultValue={filters.maxPrice} className={fieldClass} />
+              </label>
+              {priceError && <p role="alert" className="col-span-2 text-xs text-danger-ink">{priceError}</p>}
+              <button type="submit" className="col-span-2 min-h-11 w-fit rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:bg-subtle">Aplicar precio</button>
+            </form>
           </div>
         </div>
 
@@ -143,11 +179,12 @@ export function CatalogToolbar({
                 Destacados <X aria-hidden="true" className="size-3.5" />
               </button>
             )}
-            {filterCount > 1 && (
-              <button type="button" onClick={() => onFiltersChange({ district: '', category: '', featured: false })} className={`min-h-10 rounded-lg px-2 text-xs font-bold text-muted underline ${focusRing}`}>
-                Limpiar filtros
+            {priceFilter && (
+              <button type="button" onClick={() => { setPriceError(''); onFiltersChange({ ...filters, minPrice: undefined, maxPrice: undefined }); }} className={`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-subtle px-3 text-xs font-semibold text-muted ${focusRing}`}>
+                Quitar rango de precio <X aria-hidden="true" className="size-3.5" />
               </button>
             )}
+            <button type="button" onClick={() => { setPriceError(''); onFiltersChange(emptyCatalogFilters); }} className={`min-h-10 rounded-lg px-2 text-xs font-bold text-muted underline ${focusRing}`}>Limpiar filtros</button>
           </div>
         )}
       </div>

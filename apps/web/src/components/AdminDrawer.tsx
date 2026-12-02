@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, ClipboardList, LayoutDashboard, Megaphone, RefreshCw, Shield, Users, X } from 'lucide-react';
+import { CheckCircle2, ClipboardList, Flag, LayoutDashboard, Megaphone, RefreshCw, Shield, Users, X } from 'lucide-react';
 import {
   AD_CATEGORIES,
+  AD_STATUSES,
   AYACUCHO_DISTRICTS,
   type AdCategory,
   type AdDTO,
@@ -21,9 +22,10 @@ const sections = [
   { id: 'users', label: 'Usuarios', icon: Users },
   { id: 'publications', label: 'Publicaciones', icon: Megaphone },
   { id: 'moderation', label: 'Moderación', icon: Shield },
+  { id: 'reports', label: 'Reportes', icon: Flag },
 ] as const;
 
-const statusLabels: Record<string, string> = {
+const statusLabels: Record<AdDTO['status'], string> = {
   active: 'Activos',
   pending: 'En revisión',
   paused: 'Pausados',
@@ -84,9 +86,9 @@ function AdminPublications() {
   }
 
   return (
-    <section className="space-y-4" aria-labelledby="admin-publications">
+    <section className="space-y-4" aria-labelledby="admin-active-publications">
       <div>
-        <h3 id="admin-publications" className="text-xl font-extrabold text-ink">Publicaciones activas</h3>
+        <h4 id="admin-active-publications" className="text-base font-bold text-ink">Publicaciones activas</h4>
         <p className="mt-1 text-sm text-muted">Consulta los avisos visibles en el catálogo. Las decisiones de revisión están en Moderación.</p>
       </div>
       <form onSubmit={applyFilters} className="pg-surface grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -172,6 +174,7 @@ function AdminPublications() {
 export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
   const [section, setSection] = useState<(typeof sections)[number]['id']>('overview');
   const [logs, setLogs] = useState<ModerationLogDTO[]>([]);
+  const [publicationStatus, setPublicationStatus] = useState<AdDTO['status']>('active');
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -261,7 +264,7 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
           <button type="button" autoFocus onClick={onClose} aria-label="Cerrar administración" className="pg-close"><X aria-hidden="true" className="size-5" /></button>
         </header>
 
-        <nav aria-label="Secciones de administración" className="grid grid-cols-2 gap-2 border-b border-line bg-surface p-3 sm:grid-cols-4 sm:px-6">
+        <nav aria-label="Secciones de administración" className="grid grid-cols-2 gap-2 border-b border-line bg-surface p-3 sm:grid-cols-3 sm:px-6 lg:grid-cols-5">
           {sections.map(({ id, label, icon: Icon }) => (
             <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}
               className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold ${section === id ? 'bg-accent-soft text-accent-ink' : 'text-muted hover:bg-subtle'}`}>
@@ -271,7 +274,7 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
         </nav>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          {section !== 'publications' && (
+          {section !== 'reports' && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               {loading && <span role="status" className="text-sm text-muted">Actualizando panel…</span>}
               {!loading && error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p>}
@@ -302,9 +305,12 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
                   <section className="pg-surface mt-4 p-4">
                     <h4 className="mb-3 text-base font-extrabold text-ink">Publicaciones por estado</h4>
                     <dl className="divide-y divide-line">
-                      {Object.entries(statusLabels).map(([status, label]) => (
+                      {AD_STATUSES.map((status) => (
                         <div key={status} className="flex justify-between gap-3 py-2 text-sm text-muted">
-                          <dt>{label}</dt>
+                          <dt><button type="button" onClick={() => {
+                            setPublicationStatus(status);
+                            setSection('publications');
+                          }} className="min-h-10 font-semibold text-ink hover:underline">{statusLabels[status]}</button></dt>
                           <dd className="font-bold text-ink">{numberFormat.format(overview.adsByStatus.find((item) => item.status === status)?.total ?? 0)}</dd>
                         </div>
                       ))}
@@ -326,7 +332,46 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
             </section>
           )}
 
-          {section === 'publications' && <AdminPublications />}
+          {section === 'publications' && (
+            <section aria-labelledby="admin-publications" className="space-y-4">
+              <h3 id="admin-publications" className="text-xl font-extrabold text-ink">Publicaciones</h3>
+              <div role="group" aria-label="Estado de la publicación" className="flex flex-wrap gap-2">
+                {AD_STATUSES.map((status) => (
+                  <button key={status} type="button" onClick={() => setPublicationStatus(status)} aria-pressed={publicationStatus === status}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-semibold text-muted hover:bg-subtle aria-pressed:border-accent-line aria-pressed:bg-accent-soft aria-pressed:text-accent-ink">
+                    {statusLabels[status]}
+                    {overview && <span className="tabular-nums">{numberFormat.format(overview.adsByStatus.find((item) => item.status === status)?.total ?? 0)}</span>}
+                  </button>
+                ))}
+              </div>
+              {publicationStatus === 'active' ? <AdminPublications /> : (
+                <div className="pg-surface space-y-2 p-4">
+                  <h4 className="font-bold text-ink">{statusLabels[publicationStatus]}</h4>
+                  <p className="text-sm text-muted">El resumen muestra el total en este estado. El listado individual está pendiente de integración.</p>
+                  {(publicationStatus === 'pending' || publicationStatus === 'rejected') && (
+                    <button type="button" onClick={() => {
+                      setQuery('');
+                      setVerdict(publicationStatus === 'rejected' ? 'rejected' : '');
+                      setSection('moderation');
+                    }} className="min-h-10 text-sm font-semibold text-accent-ink underline">Ver historial de moderación</button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {section === 'reports' && (
+            <section aria-labelledby="admin-reports" className="space-y-4">
+              <h3 id="admin-reports" className="text-xl font-extrabold text-ink">Reportes de usuarios</h3>
+              <div className="pg-surface flex items-start gap-3 p-4">
+                <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-ink" />
+                <div>
+                  <p className="text-sm font-bold text-ink">Bandeja pendiente de conexión</p>
+                  <p className="mt-1 text-sm text-muted">El formulario de aviso guarda borradores en el navegador de quien reporta. Los reportes enviados por usuarios aparecerán aquí cuando se habilite el envío.</p>
+                </div>
+              </div>
+            </section>
+          )}
 
           {section === 'moderation' && (
             <section aria-labelledby="admin-moderation" className="space-y-4">

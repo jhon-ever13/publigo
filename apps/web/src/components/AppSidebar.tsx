@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Layers3, LogIn, Moon, Package, Plus, Search, Shield, UserRound, X } from 'lucide-react';
+import { Bookmark, Layers3, LogIn, Moon, Package, Plus, Search, Shield, UserRound, X } from 'lucide-react';
 import type { AdType, UserDTO } from '@anunciaedge/shared';
 
 const catalogViews = [
@@ -8,7 +8,7 @@ const catalogViews = [
   { id: 'need', label: 'Solicitudes', icon: Search },
 ] as const;
 
-export type AppSection = 'explore' | 'account' | 'mine' | 'boost';
+export type AppSection = 'explore' | 'account' | 'mine' | 'boost' | 'saved';
 
 interface SidebarProps {
   section: AppSection;
@@ -19,6 +19,8 @@ interface SidebarProps {
   onExplore: (view: AdType | '') => void;
   onAccount: () => void;
   onPublications: () => void;
+  onSaved: () => void;
+  unreadSearches: number;
   onPublish: () => void;
   onAdmin: () => void;
 }
@@ -34,7 +36,7 @@ const appearances = [
 type Appearance = (typeof appearances)[number]['value'];
 
 export function AppSidebar({
-  section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onPublish, onAdmin,
+  section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onSaved, unreadSearches, onPublish, onAdmin,
 }: SidebarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [appearance, setAppearance] = useState<Appearance>(() => {
@@ -126,6 +128,10 @@ export function AppSidebar({
             </ul>
           </div>
           <div className="space-y-1 border-t border-line pt-3">
+            <button type="button" onClick={() => navigate(onSaved)} aria-current={section === 'saved' ? 'page' : undefined} className={`${navItem} ${section === 'saved' ? selected : idle}`}>
+              <Bookmark aria-hidden="true" className="size-5 shrink-0" /> Guardados
+              {unreadSearches > 0 && <span aria-label={`${unreadSearches} búsquedas con avisos nuevos`} className="ml-auto rounded-md bg-accent-soft px-1.5 text-xs text-accent-ink">{unreadSearches}</span>}
+            </button>
             <button type="button" onClick={() => navigate(onAccount)} aria-current={section === 'account' ? 'page' : undefined} className={`${navItem} ${section === 'account' || section === 'boost' ? selected : idle}`}>
               {user ? <UserRound aria-hidden="true" className="size-5 shrink-0" /> : <LogIn aria-hidden="true" className="size-5 shrink-0" />}
               {user ? 'Mi cuenta' : 'Iniciar sesión'}
