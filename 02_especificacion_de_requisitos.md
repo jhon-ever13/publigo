@@ -1,6 +1,7 @@
 # Fase 2: Especificación de Requisitos — AnunciaEdge
 
-**Proyecto:** AnunciaEdge (Stack 100% Cloudflare)  
+**Proyecto:** AnunciaEdge (Stack 100% Cloudflare) 
+ 
 **Estándar de referencia:** ISO/IEC/IEEE 29148  
 
 ---

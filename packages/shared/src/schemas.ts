@@ -30,6 +30,8 @@ export const registerSchema = z.object({
   turnstileToken: z.string().min(1, 'Token de Turnstile requerido'),
 });
 
+export const updateProfileSchema = registerSchema.pick({ name: true, district: true });
+
 export const loginSchema = z.object({
   email: z.string().trim().email('Correo electrónico inválido').toLowerCase(),
   password: z.string().min(1, 'Contraseña requerida'),

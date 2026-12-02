@@ -107,6 +107,13 @@ export const api = {
     return request<{ user: UserDTO }>('/api/auth/me');
   },
 
+  updateProfile(payload: Pick<UserDTO, 'name' | 'district'>) {
+    return request<{ user: UserDTO; token: string }>('/api/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
   listAds(params: {
     type?: AdType;
     category?: AdCategory;

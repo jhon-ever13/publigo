@@ -1,6 +1,6 @@
 import { applyD1Migrations, env, SELF } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { calculateCtr, normalizeDistrict, type AdQueueEvent } from '@anunciaedge/shared';
+import { calculateCtr, normalizeDistrict, type AdQueueEvent, type UserDTO } from '@anunciaedge/shared';
 import type { Bindings } from '../src/env.js';
 import { resetRateLimitsForTests } from '../src/middleware/rateLimit.js';
 import { resetLocalMetricsForTests } from '../src/services/metrics.js';
@@ -49,6 +49,33 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
 
     expect(calculateCtr(500, 50)).toBe(10);
     expect(calculateCtr(0, 0)).toBe(0);
+  });
+
+  it('Guarda el nombre y distrito del perfil autenticado y conserva los datos de la cuenta', async () => {
+    const registration = await registerUser({ name: 'Tienda Local', email: 'perfil@ayacucho.pe' });
+    expect(registration.status).toBe(201);
+    const original = (await registration.json()) as { user: UserDTO; token: string };
+    const url = 'https://api.anunciaedge.local/api/auth/me';
+    const patch = (body: object, token?: string) => SELF.fetch(url, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    const changes = { name: ' Taller Ayacucho ', district: 'jesus nazareno' };
+    expect((await patch(changes)).status).toBe(401);
+    expect((await patch({ ...changes, district: 'Distrito inexistente' }, original.token)).status).toBe(400);
+
+    const response = await patch({ ...changes, role: 'admin' }, original.token);
+    expect(response.status).toBe(200);
+    const updated = (await response.json()) as { user: UserDTO; token: string };
+    expect(updated.user).toEqual({ ...original.user, name: 'Taller Ayacucho', district: 'Jesús Nazareno' });
+
+    const reloaded = await SELF.fetch(url, { headers: { Authorization: `Bearer ${updated.token}` } });
+    expect(reloaded.status).toBe(200);
+    expect(await reloaded.json()).toEqual({ user: updated.user });
   });
 
   it('CP-01 (RF-01 / RNF-04): Registro sin token válido de Turnstile devuelve 403 y no escribe en D1', async () => {

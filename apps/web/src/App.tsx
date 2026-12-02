@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Bell,
   CloudLightning,
   Flame,
-  LogOut,
   MapPin,
   Plus,
   Search,
@@ -27,12 +26,15 @@ import { PublishModal } from './components/PublishModal.js';
 import { AdDetailModal } from './components/AdDetailModal.js';
 import { ChatModal } from './components/ChatModal.js';
 import { AdminDrawer } from './components/AdminDrawer.js';
+import { AccountPage } from './components/AccountPage.js';
 
 export function App() {
   const [user, setUser] = useState<UserDTO | null>(null);
-  const [tab, setTab] = useState<'explore' | 'mine'>('explore');
+  const [tab, setTab] = useState<'explore' | 'mine' | 'account'>('explore');
   const [ads, setAds] = useState<AdDTO[]>([]);
   const [myAds, setMyAds] = useState<AdDTO[]>([]);
+  const [myAdsStatus, setMyAdsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const myAdsRequest = useRef(0);
   const [cacheState, setCacheState] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -119,11 +121,17 @@ export function App() {
 
   const loadMine = useCallback(async () => {
     if (!user) return;
+    const request = ++myAdsRequest.current;
+    setMyAdsStatus('loading');
     try {
       const res = await api.myAds();
+      if (request !== myAdsRequest.current) return;
       setMyAds(res.data.items);
+      setMyAdsStatus('ready');
     } catch {
+      if (request !== myAdsRequest.current) return;
       setMyAds([]);
+      setMyAdsStatus('error');
     }
   }, [user]);
 
@@ -132,7 +140,7 @@ export function App() {
   }, [loadCatalog]);
 
   useEffect(() => {
-    if (tab === 'mine') {
+    if (tab === 'mine' || tab === 'account') {
       void loadMine();
     }
   }, [tab, loadMine]);
@@ -149,9 +157,23 @@ export function App() {
   }
 
   function handleLogout() {
+    myAdsRequest.current++;
     setStoredToken(null);
     setUser(null);
+    setMyAds([]);
+    setMyAdsStatus('loading');
+    setShowAlerts(false);
     setTab('explore');
+    window.scrollTo(0, 0);
+  }
+
+  async function saveProfile(profile: Pick<UserDTO, 'name' | 'district'>) {
+    const currentToken = getStoredToken();
+    const { data } = await api.updateProfile(profile);
+    if (getStoredToken() !== currentToken) return;
+    setStoredToken(data.token);
+    setUser(data.user);
+    setToast('Perfil actualizado.');
   }
 
   const displayedAds = tab === 'explore' ? ads : myAds;
@@ -160,7 +182,7 @@ export function App() {
     <div className="min-h-screen bg-slate-50 pb-20">
       {/* Header Sticky Edge-First */}
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-slate-950 text-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 font-black text-white shadow-sm">
               AE
@@ -173,7 +195,7 @@ export function App() {
                   Cloudflare Edge {cacheState ? `· KV ${cacheState}` : ''}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="hidden text-[11px] text-slate-400 sm:block">
                 Publicidad bidireccional inteligente · Ayacucho, Perú
               </p>
             </div>
@@ -186,7 +208,8 @@ export function App() {
                   type="button"
                   onClick={() => setShowAlerts((v) => !v)}
                   className="relative rounded-xl bg-slate-800 p-2 text-slate-200 hover:bg-slate-700"
-                  title="Alertas de coincidencia IA"
+                  aria-label="Alertas de coincidencia IA"
+                  aria-expanded={showAlerts}
                 >
                   <Bell className="h-4 w-4" />
                   {alerts.length > 0 && (
@@ -226,14 +249,17 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setAdminOpen(true)}
-                className="inline-flex items-center gap-1 rounded-xl bg-amber-500/20 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/30"
+                aria-label="Administración"
+                className="inline-flex items-center gap-1 rounded-xl bg-amber-500/20 px-2.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 sm:px-3"
               >
-                <Shield className="h-3.5 w-3.5" /> Admin
+                <Shield className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Admin</span>
               </button>
             )}
 
             <button
               type="button"
+              aria-label="Publicar"
+              title="Publicar"
               onClick={() => {
                 if (!user) {
                   setAuthOpen(true);
@@ -241,19 +267,26 @@ export function App() {
                 }
                 setPublishOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-2.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-400 sm:px-3.5"
             >
-              <Plus className="h-4 w-4" /> Publicar
+              <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Publicar</span>
             </button>
 
             {user ? (
               <button
                 type="button"
-                onClick={handleLogout}
-                className="inline-flex items-center gap-1 rounded-xl bg-slate-800 px-2.5 py-2 text-xs text-slate-300 hover:bg-slate-700"
-                title={`Cerrar sesión (${user.name})`}
+                onClick={() => {
+                  setShowAlerts(false);
+                  setTab('account');
+                  window.scrollTo(0, 0);
+                }}
+                aria-label="Mi cuenta"
+                title="Mi cuenta"
+                aria-current={tab === 'account' ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold ${tab === 'account' ? 'bg-amber-200 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
               >
-                <LogOut className="h-3.5 w-3.5" />
+                <UserIcon aria-hidden="true" className="h-4 w-4" />
+                <span className="hidden min-[375px]:inline">Mi cuenta</span>
               </button>
             ) : (
               <button
@@ -269,7 +302,7 @@ export function App() {
       </header>
 
       {/* Banner de búsqueda semántica y filtros de Ayacucho */}
-      <section className="border-b border-slate-200 bg-white">
+      {tab !== 'account' && <section className="border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-6xl space-y-3 px-4 py-4">
           <form onSubmit={handleSearchSubmit} className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
@@ -378,27 +411,51 @@ export function App() {
             </select>
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* Toast flotante */}
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 max-w-sm rounded-2xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl">
+        <div role="status" className="fixed bottom-4 right-4 z-50 max-w-sm rounded-2xl bg-slate-900 px-4 py-3 text-xs font-medium text-white shadow-xl">
           {toast}
         </div>
       )}
 
       {/* Listado de anuncios */}
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {loading ? (
+      {tab === 'account' && user ? (
+        <AccountPage
+          key={user.id}
+          user={user}
+          ads={myAds}
+          adsStatus={myAdsStatus}
+          onExplore={() => {
+            setTab('explore');
+            window.scrollTo(0, 0);
+          }}
+          onOpenAds={() => {
+            setTab('mine');
+            window.scrollTo(0, 0);
+          }}
+          onPublish={() => setPublishOpen(true)}
+          onLogout={handleLogout}
+          onRetryAds={() => void loadMine()}
+          onSaveProfile={saveProfile}
+        />
+      ) : <main className="mx-auto max-w-6xl px-4 py-6">
+        {(tab === 'explore' ? loading : myAdsStatus === 'loading') ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
               <div key={n} className="h-52 animate-pulse rounded-2xl bg-slate-200/70" />
             ))}
           </div>
+        ) : tab === 'mine' && myAdsStatus === 'error' ? (
+          <div role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-700">
+            No se pudieron cargar tus avisos.{' '}
+            <button type="button" onClick={() => void loadMine()} className="font-bold underline">Reintentar</button>
+          </div>
         ) : displayedAds.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <p className="text-sm font-semibold text-slate-700">
-              No se encontraron avisos con esos filtros en Ayacucho.
+              {tab === 'mine' ? 'Aún no has publicado avisos.' : 'No se encontraron avisos con esos filtros en Ayacucho.'}
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Publica una oferta o una solicitud ("Necesito...") para que el motor semántico encuentre coincidencias.
@@ -476,7 +533,7 @@ export function App() {
             ))}
           </div>
         )}
-      </main>
+      </main>}
 
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} onAuthenticated={setUser} />
       <PublishModal

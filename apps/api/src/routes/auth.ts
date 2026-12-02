@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { loginSchema, registerSchema, type UserDTO } from '@anunciaedge/shared';
+import { loginSchema, registerSchema, updateProfileSchema, type UserDTO } from '@anunciaedge/shared';
 import type { AppEnv } from '../env.js';
 import { hashPassword, verifyPassword } from '../services/crypto.js';
 import { issueJwt, requireAuth } from '../middleware/auth.js';
@@ -16,7 +16,7 @@ interface UserRow {
   created_at: string;
 }
 
-function toUserDTO(row: UserRow): UserDTO {
+function toUserDTO(row: Omit<UserRow, 'password_hash'>): UserDTO {
   return {
     id: row.id,
     name: row.name,
@@ -160,4 +160,31 @@ authRoutes.get('/me', requireAuth, async (c) => {
   }
 
   return c.json({ user: toUserDTO(row) });
+});
+
+authRoutes.patch('/me', requireAuth, async (c) => {
+  const parsed = updateProfileSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: 'Revisa el nombre y el distrito de tu perfil.' }, 400);
+  }
+
+  const authUser = c.get('user')!;
+  const { name, district } = parsed.data;
+  const row = await c.env.DB.prepare(
+    `UPDATE users SET name = ?, district = ? WHERE id = ?
+     RETURNING id, name, email, role, district, created_at`,
+  )
+    .bind(name, district, authUser.id)
+    .first<Omit<UserRow, 'password_hash'>>();
+
+  if (!row) {
+    return c.json({ error: 'Usuario no encontrado' }, 404);
+  }
+
+  const user = toUserDTO(row);
+  const token = await issueJwt(
+    { id: user.id, email: user.email, name: user.name, role: user.role, district: user.district },
+    c.env,
+  );
+  return c.json({ user, token });
 });
