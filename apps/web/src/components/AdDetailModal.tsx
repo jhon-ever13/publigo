@@ -14,7 +14,7 @@ interface AdDetailModalProps {
   currentUser: UserDTO | null;
   onClose: () => void;
   onOpenChat: (ad: AdDTO) => void;
-  onRequireAuth: () => void;
+  onOpenRelated: (ad: AdDTO) => void;
   onRefreshCatalog: () => void;
 }
 
@@ -23,11 +23,12 @@ export function AdDetailModal({
   currentUser,
   onClose,
   onOpenChat,
-  onRequireAuth,
+  onOpenRelated,
   onRefreshCatalog,
 }: AdDetailModalProps) {
   const [matches, setMatches] = useState<AdMatchDTO[]>([]);
   const [metrics, setMetrics] = useState<AdAnalyticsDTO | null>(null);
+  const [metricsError, setMetricsError] = useState(false);
   const [campaignFeedback, setCampaignFeedback] = useState<string | null>(null);
   const [promoting, setPromoting] = useState(false);
 
@@ -35,23 +36,33 @@ export function AdDetailModal({
 
   useEffect(() => {
     if (!ad) return;
+    let current = true;
     setCampaignFeedback(null);
+    setMatches([]);
     setMetrics(null);
+    setMetricsError(false);
 
     api
       .getAdMatches(ad.id)
-      .then((res) => setMatches(res.data.matches))
-      .catch(() => setMatches([]));
+      .then((res) => { if (current) setMatches(res.data.matches); })
+      .catch(() => undefined);
 
     if (currentUser && (currentUser.id === ad.userId || currentUser.role === 'admin')) {
       api
         .getAnalytics(ad.id)
-        .then((res) => setMetrics(res.data.metrics))
-        .catch(() => setMetrics(null));
+        .then((res) => { if (current) setMetrics(res.data.metrics); })
+        .catch(() => { if (current) setMetricsError(true); });
     }
+    return () => { current = false; };
   }, [ad, currentUser]);
 
   if (!ad) return null;
+  const related = matches.flatMap((match) => {
+    const candidate = match.matchedAd;
+    return candidate && candidate.type !== ad.type && candidate.userId !== currentUser?.id
+      ? [{ match, candidate }]
+      : [];
+  });
 
   async function handleStartCampaign(days: 3 | 7 | 15) {
     if (!ad) return;
@@ -110,6 +121,38 @@ export function AdDetailModal({
           </button>
         </div>
 
+        {/* Panel de Analítica Analytics Engine para el dueño del aviso (HU-03) */}
+        {isOwner && (
+          <div className="mb-5 rounded-2xl border border-slate-200 p-4">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
+              <BarChart3 aria-hidden="true" className="size-4 text-amber-700" />
+              Estadísticas {metrics && <span className="text-xs font-normal text-slate-600">· Últimos {metrics.periodDays} días</span>}
+            </h3>
+            {!metrics ? (
+              <p role="status" className="text-sm text-slate-600">{metricsError ? 'No se pudieron cargar las estadísticas.' : 'Cargando estadísticas…'}</p>
+            ) : (
+            <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+              <div className="rounded-xl bg-slate-50 p-2.5">
+                <p className="text-lg font-extrabold text-slate-900">{metrics.impressions}</p>
+                <p className="text-[11px] text-slate-500">Impresiones</p>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-2.5">
+                <p className="text-lg font-extrabold text-slate-900">{metrics.clicks}</p>
+                <p className="text-[11px] text-slate-500">Clics</p>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-2.5">
+                <p className="text-lg font-extrabold text-slate-900">{metrics.contacts}</p>
+                <p className="text-[11px] text-slate-500">Contactos</p>
+              </div>
+              <div className="rounded-xl bg-amber-50 p-2.5">
+                <p className="text-lg font-extrabold text-amber-800">{metrics.ctr}%</p>
+                <p className="text-[11px] text-amber-700">Tasa de clics</p>
+              </div>
+            </div>
+            )}
+          </div>
+        )}
+
         {ad.mediaUrls.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {ad.mediaUrls.map((url) => (
@@ -139,49 +182,15 @@ export function AdDetailModal({
             )}
           </div>
 
-          <button
+          {!isOwner && ad.status === 'active' && <button
             type="button"
-            onClick={() => {
-              if (!currentUser) {
-                onRequireAuth();
-                return;
-              }
-              onOpenChat(ad);
-            }}
+            onClick={() => onOpenChat(ad)}
             className="pg-primary"
           >
             <MessageCircle className="h-4 w-4" />
             Contactar por chat
-          </button>
+          </button>}
         </div>
-
-        {/* Panel de Analítica Analytics Engine para el dueño del aviso (HU-03) */}
-        {isOwner && metrics && (
-          <div className="mb-5 rounded-2xl border border-slate-200 p-4">
-            <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600">
-              <BarChart3 className="h-4 w-4 text-amber-600" />
-              Métricas en Cloudflare Analytics Engine
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-              <div className="rounded-xl bg-slate-50 p-2.5">
-                <p className="text-lg font-extrabold text-slate-900">{metrics.impressions}</p>
-                <p className="text-[11px] text-slate-500">Impresiones</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-2.5">
-                <p className="text-lg font-extrabold text-slate-900">{metrics.clicks}</p>
-                <p className="text-[11px] text-slate-500">Clics</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-2.5">
-                <p className="text-lg font-extrabold text-slate-900">{metrics.contacts}</p>
-                <p className="text-[11px] text-slate-500">Contactos</p>
-              </div>
-              <div className="rounded-xl bg-amber-50 p-2.5">
-                <p className="text-lg font-extrabold text-amber-800">{metrics.ctr}%</p>
-                <p className="text-[11px] text-amber-700">CTR</p>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Destacar campaña con Cloudflare Workflows (RF-09) */}
         {isOwner && (
@@ -214,30 +223,32 @@ export function AdDetailModal({
         )}
 
         {/* Coincidencias semánticas Vectorize (RF-05) */}
-        {matches.length > 0 && (
+        {related.length > 0 && (
           <div className="rounded-2xl border border-violet-200 bg-violet-50/50 p-4">
             <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-violet-900">
               <Sparkles className="h-4 w-4" />
-              Coincidencias semánticas (Workers AI + Vectorize)
+              {ad.type === 'offer' ? 'Solicitudes relacionadas' : 'Ofertas relacionadas'}
             </div>
             <div className="space-y-2">
-              {matches.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between rounded-xl bg-white p-3 text-xs shadow-2xs"
+              {related.map(({ match, candidate }) => (
+                <button
+                  key={match.id}
+                  type="button"
+                  onClick={() => onOpenRelated(candidate)}
+                  className="flex min-h-11 w-full items-center justify-between rounded-xl bg-white p-3 text-left text-xs shadow-2xs hover:bg-violet-100 focus-visible:outline-2 focus-visible:outline-violet-700"
                 >
                   <div className="min-w-0 pr-2">
                     <p className="truncate font-semibold text-slate-900">
-                      {m.matchedAd?.title ?? m.matchedAdId}
+                      {candidate.title}
                     </p>
                     <p className="text-slate-500">
-                      {m.matchedAd?.district} · S/ {m.matchedAd?.pricePen.toFixed(2)}
+                      {candidate.district} · S/ {candidate.pricePen.toFixed(2)}
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 font-bold text-violet-800">
-                    {Math.round(m.score * 100)}% match
+                    {Math.round(match.score * 100)}% de coincidencia
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </div>

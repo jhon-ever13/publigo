@@ -39,7 +39,7 @@ export function AccountPage({
     .map((part) => Array.from(part)[0] ?? '').join('').toLocaleUpperCase('es-PE');
   const createdAt = new Date(user.createdAt.replace(' ', 'T'));
   const metrics = [
-    { label: 'Mis avisos', value: ads.length, icon: LayoutList, color: 'bg-slate-100 text-slate-700' },
+    { label: 'Publicaciones', value: ads.length, icon: LayoutList, color: 'bg-slate-100 text-slate-700' },
     { label: 'Activos', value: ads.filter((ad) => ad.status === 'active').length, icon: CircleCheck, color: 'bg-emerald-50 text-emerald-800' },
     { label: 'En revisión', value: ads.filter((ad) => ad.status === 'pending').length, icon: Clock3, color: 'bg-amber-50 text-amber-900' },
   ];
@@ -87,11 +87,16 @@ export function AccountPage({
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-200"><MapPin aria-hidden="true" className="size-4 shrink-0" /> {user.district}, Ayacucho</p>
               </div>
             </div>
-            {!editing && (
-              <button type="button" onClick={startEditing} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-slate-900 hover:bg-amber-100">
-                <Pencil aria-hidden="true" className="size-4" /> Editar perfil
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={onOpenAds} className="pg-primary">
+                <LayoutList aria-hidden="true" className="size-4" /> Mis publicaciones
               </button>
-            )}
+              {!editing && (
+                <button type="button" onClick={startEditing} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-slate-900 hover:bg-amber-100">
+                  <Pencil aria-hidden="true" className="size-4" /> Editar perfil
+                </button>
+              )}
+            </div>
           </div>
         </div>
         {editing ? (
@@ -149,12 +154,7 @@ export function AccountPage({
       </div>
 
       <section aria-labelledby="account-activity" className="pg-surface mt-5 p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <h3 id="account-activity" className="text-lg font-extrabold text-slate-950">Actividad de tus avisos</h3>
-          <button type="button" onClick={onOpenAds} className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-bold text-slate-700 hover:text-slate-950">
-            Ver mis avisos <ArrowRight aria-hidden="true" className="size-4" />
-          </button>
-        </div>
+        <h3 id="account-activity" className="text-lg font-extrabold text-slate-950">Actividad de tus publicaciones</h3>
         {adsStatus === 'loading' && <p role="status" className="my-2 text-sm text-slate-600">Cargando tus avisos…</p>}
         {adsStatus === 'error' && (
           <p role="status" className="my-2 text-sm text-slate-700">

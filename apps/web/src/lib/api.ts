@@ -158,6 +158,18 @@ export const api = {
     });
   },
 
+  updateAd(
+    id: string,
+    changes: Partial<Pick<AdDTO, 'title' | 'description' | 'category' | 'district' | 'pricePen'>> & {
+      status?: 'active' | 'paused';
+    },
+  ) {
+    return request<{ ad: AdDTO | null }>(`/api/ads/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(changes),
+    });
+  },
+
   togglePauseAd(id: string) {
     return request<{ id: string; status: string }>(`/api/ads/${encodeURIComponent(id)}/pause`, {
       method: 'POST',

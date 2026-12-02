@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Megaphone, MessageCircle, Sparkles, Upload, X } from 'lucide-react';
+import { ArrowLeft, Megaphone, MessageCircle, Package, Search, Sparkles, Upload, X } from 'lucide-react';
 import {
   AD_CATEGORIES,
   AYACUCHO_DISTRICTS,
@@ -28,18 +28,32 @@ export function PublishModal({
   onPublished,
 }: PublishModalProps) {
   const [type, setType] = useState<AdType>('offer');
+  const [choosingType, setChoosingType] = useState(true);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<AdCategory>('Tecnología y Reparaciones');
+  const [category, setCategory] = useState<AdCategory | ''>('');
   const [district, setDistrict] = useState<AyacuchoDistrict>(defaultDistrict);
-  const [pricePen, setPricePen] = useState('50');
+  const [pricePen, setPricePen] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
   const [enhancing, setEnhancing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
+
+  function resetVerification() {
+    setTurnstileToken('');
+    setVerificationAttempt((attempt) => attempt + 1);
+  }
+
+  function closePublication() {
+    setChoosingType(true);
+    setError(null);
+    setTurnstileToken('');
+    onClose();
+  }
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(e.target.files ?? []).slice(0, MAX_AD_IMAGES);
@@ -59,7 +73,7 @@ export function PublishModal({
         type,
         title,
         description,
-        category,
+        category: category || undefined,
         district,
         turnstileToken: turnstileToken || undefined,
       });
@@ -69,11 +83,13 @@ export function PublishModal({
       setError(err instanceof Error ? err.message : 'No se pudo mejorar la redacción');
     } finally {
       setEnhancing(false);
+      resetVerification();
     }
   }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (choosingType || !category || !turnstileToken || enhancing || submitting) return;
     setError(null);
     setSubmitting(true);
 
@@ -95,13 +111,16 @@ export function PublishModal({
       const res = await api.createAd(formData);
       setTitle('');
       setDescription('');
+      setCategory('');
+      setPricePen('');
       setFiles([]);
       onPublished(res.data.message);
-      onClose();
+      closePublication();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al publicar aviso');
     } finally {
       setSubmitting(false);
+      resetVerification();
     }
   }
 
@@ -112,13 +131,16 @@ export function PublishModal({
           <div className="flex items-start gap-3">
             <Megaphone aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-amber-100 p-2.5 text-amber-900" />
             <div>
-              <h2 className="text-xl font-extrabold tracking-tight text-slate-950">Publicar aviso</h2>
-              <p className="mt-1 text-sm text-slate-600">Describe lo que ofreces o necesitas y agrega fotos.</p>
+              <h2 className="text-xl font-extrabold tracking-tight text-slate-950">
+                {choosingType ? 'Publicar aviso' : type === 'offer' ? 'Publicar una oferta' : 'Publicar una solicitud'}
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">{choosingType ? 'Elige qué quieres publicar.' : type === 'offer' ? 'Describe lo que ofreces y cuánto cuesta.' : 'Explica qué buscas y qué presupuesto tienes.'}</p>
             </div>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={closePublication}
+            disabled={submitting || enhancing}
             aria-label="Cerrar publicación"
             className="pg-close"
           >
@@ -126,41 +148,39 @@ export function PublishModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
+        {choosingType ? (
+          <div className="grid gap-3 sm:grid-cols-2">
             <button
               type="button"
-              onClick={() => setType('offer')}
-              aria-pressed={type === 'offer'}
-              className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
-                type === 'offer'
-                ? 'border-amber-400 bg-amber-100 text-amber-950'
-                  : 'border-slate-200 text-slate-600'
-              }`}
+              onClick={() => { setType('offer'); setChoosingType(false); }}
+              className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-left text-amber-950 hover:bg-amber-100"
             >
-              Ofrezco
+              <Package aria-hidden="true" className="mb-2 size-5" />
+              <span className="block text-base font-extrabold">Quiero ofrecer</span>
+              <span className="mt-1 block text-sm">Publica un producto, servicio o propiedad.</span>
             </button>
             <button
               type="button"
-              onClick={() => setType('need')}
-              aria-pressed={type === 'need'}
-              className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
-                type === 'need'
-                ? 'border-emerald-400 bg-emerald-100 text-emerald-950'
-                  : 'border-slate-200 text-slate-600'
-              }`}
+              onClick={() => { setType('need'); setChoosingType(false); }}
+              className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-left text-emerald-950 hover:bg-emerald-100"
             >
-              Necesito
+              <Search aria-hidden="true" className="mb-2 size-5" />
+              <span className="block text-base font-extrabold">Quiero solicitar</span>
+              <span className="mt-1 block text-sm">Publica una necesidad y recibe propuestas.</span>
             </button>
           </div>
-
+        ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <button type="button" disabled={submitting || enhancing} onClick={() => { setChoosingType(true); setError(null); setTurnstileToken(''); }} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-950">
+            <ArrowLeft aria-hidden="true" className="size-4" /> Cambiar tipo de aviso
+          </button>
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-600">Título del aviso</label>
+              <label htmlFor="publish-title" className="text-xs font-semibold text-slate-600">{type === 'offer' ? '¿Qué ofreces?' : '¿Qué buscas?'}</label>
               <button
                 type="button"
                 onClick={handleEnhanceWithAI}
-                disabled={enhancing}
+                disabled={enhancing || submitting || !turnstileToken}
                 className="inline-flex items-center gap-1 rounded-lg bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-50"
               >
                 <Sparkles className="h-3.5 w-3.5" />
@@ -168,6 +188,8 @@ export function PublishModal({
               </button>
             </div>
             <input
+              id="publish-title"
+              autoFocus
               required
               minLength={5}
               maxLength={120}
@@ -183,27 +205,31 @@ export function PublishModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">Descripción</label>
+            <label htmlFor="publish-description" className="mb-1 block text-xs font-semibold text-slate-600">{type === 'offer' ? 'Detalles de la oferta' : 'Requisitos de la solicitud'}</label>
             <textarea
+              id="publish-description"
               required
               rows={4}
               minLength={15}
               maxLength={2000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Detalla qué ofreces o necesitas, horarios y zona de referencia..."
+              placeholder={type === 'offer' ? 'Indica características, disponibilidad y cómo se entrega.' : 'Indica qué necesitas, para cuándo y en qué zona.'}
               className="pg-field"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Categoría</label>
+              <label htmlFor="publish-category" className="mb-1 block text-xs font-semibold text-slate-600">Categoría</label>
               <select
+                id="publish-category"
+                required
                 value={category}
-                onChange={(e) => setCategory(e.target.value as AdCategory)}
+                onChange={(e) => setCategory(e.target.value as AdCategory | '')}
                 className="pg-field"
               >
+                <option value="">Elige una categoría</option>
                 {AD_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
@@ -213,8 +239,9 @@ export function PublishModal({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Distrito</label>
+              <label htmlFor="publish-district" className="mb-1 block text-xs font-semibold text-slate-600">Distrito</label>
               <select
+                id="publish-district"
                 value={district}
                 onChange={(e) => setDistrict(e.target.value as AyacuchoDistrict)}
                 className="pg-field"
@@ -228,13 +255,15 @@ export function PublishModal({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
+              <label htmlFor="publish-price" className="mb-1 block text-xs font-semibold text-slate-600">
                 {type === 'offer' ? 'Precio (S/)' : 'Presupuesto (S/)'}
               </label>
               <input
+                id="publish-price"
                 type="number"
-                step="0.5"
+                step="0.01"
                 min="0"
+                max="1000000"
                 required
                 value={pricePen}
                 onChange={(e) => setPricePen(e.target.value)}
@@ -245,7 +274,7 @@ export function PublishModal({
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Fotos (hasta {MAX_AD_IMAGES})
+              {type === 'offer' ? 'Fotos de la oferta' : 'Fotos de referencia'} (hasta {MAX_AD_IMAGES})
             </label>
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-xs font-medium text-slate-600 hover:border-amber-500">
               <Upload className="h-4 w-4 text-amber-600" />
@@ -272,7 +301,7 @@ export function PublishModal({
             )}
           </section>
 
-          <TurnstileWidget onVerify={setTurnstileToken} />
+          <TurnstileWidget key={verificationAttempt} onVerify={setTurnstileToken} />
 
           {error && (
             <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
@@ -282,12 +311,13 @@ export function PublishModal({
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || enhancing || !turnstileToken}
             className="pg-primary w-full"
           >
-            {submitting ? 'Publicando…' : 'Publicar aviso'}
+            {submitting ? 'Publicando…' : type === 'offer' ? 'Publicar oferta' : 'Publicar solicitud'}
           </button>
         </form>
+        )}
       </div>
     </div>
   );
