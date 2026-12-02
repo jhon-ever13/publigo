@@ -1,0 +1,51 @@
+name = "anunciaedge-api-test"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ENVIRONMENT = "test"
+CORS_ORIGIN = "http://localhost:5173"
+AI_MODE = "local_fallback"
+JWT_SECRET = "test-jwt-secret-anunciaedge-minimum-32-chars"
+TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA"
+WEBHOOK_SECRET = "test-webhook-secret-anunciaedge"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "anunciaedge-db-test"
+database_id = "00000000-0000-0000-0000-000000000099"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "anunciaedge-media-test"
+
+[[kv_namespaces]]
+binding = "CATALOG_KV"
+id = "00000000000000000000000000000099"
+
+[[durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "AdChatRoom"
+
+[[durable_objects.bindings]]
+name = "ALERT_HUB"
+class_name = "UserAlertHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AdChatRoom", "UserAlertHub"]
+
+[[queues.producers]]
+binding = "AD_EVENTS_QUEUE"
+queue = "ad-events-test"
+
+[[workflows]]
+name = "campaign-lifecycle-test"
+binding = "CAMPAIGN_WORKFLOW"
+class_name = "CampaignLifecycleWorkflow"
+
+[[analytics_engine_datasets]]
+binding = "AD_METRICS"
+dataset = "anunciaedge_metrics_test"

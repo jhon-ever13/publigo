@@ -1,0 +1,8 @@
+# Secretos locales para `wrangler dev` (copiar a .dev.vars sin subir a git)
+JWT_SECRET="anunciaedge-local-dev-jwt-secret-change-in-prod-32chars"
+TURNSTILE_SECRET_KEY="1x0000000000000000000000000000000AA"
+WEBHOOK_SECRET="anunciaedge-local-webhook-secret"
+CLOUDFLARE_ACCOUNT_ID=""
+CLOUDFLARE_API_TOKEN=""
+CF_ACCESS_TEAM_DOMAIN=""
+CF_ACCESS_AUD=""

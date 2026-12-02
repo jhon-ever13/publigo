@@ -1,0 +1,30 @@
+{
+  "name": "@anunciaedge/api",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy:staging": "wrangler deploy --env staging",
+    "deploy:prod": "wrangler deploy --env production",
+    "db:migrate:local": "wrangler d1 migrations apply anunciaedge-db --local",
+    "db:seed:local": "wrangler d1 execute anunciaedge-db --local --file=./migrations/0002_seed_dev.sql",
+    "db:migrate:staging": "wrangler d1 migrations apply anunciaedge-db --env staging --remote",
+    "db:migrate:prod": "wrangler d1 migrations apply anunciaedge-db --env production --remote",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@anunciaedge/shared": "*",
+    "hono": "^4.7.4",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.8.15",
+    "@cloudflare/workers-types": "^4.20250310.0",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.8",
+    "wrangler": "^4.4.0"
+  }
+}

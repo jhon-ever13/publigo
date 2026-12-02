@@ -1,0 +1,186 @@
+name = "anunciaedge-api"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[vars]
+ENVIRONMENT = "dev"
+CORS_ORIGIN = "http://localhost:5173"
+TURNSTILE_SITE_KEY = "1x00000000000000000000AA"
+AI_MODE = "local_fallback"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "anunciaedge-db"
+database_id = "00000000-0000-0000-0000-000000000001"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "anunciaedge-media"
+
+[[kv_namespaces]]
+binding = "CATALOG_KV"
+id = "00000000000000000000000000000001"
+
+[[vectorize]]
+binding = "AD_VECTORS"
+index_name = "anunciaedge-embeddings"
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "AdChatRoom"
+
+[[durable_objects.bindings]]
+name = "ALERT_HUB"
+class_name = "UserAlertHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AdChatRoom", "UserAlertHub"]
+
+[[queues.producers]]
+binding = "AD_EVENTS_QUEUE"
+queue = "ad-events"
+
+[[queues.consumers]]
+queue = "ad-events"
+max_batch_size = 10
+max_retries = 3
+dead_letter_queue = "ad-events-dlq"
+
+[[workflows]]
+name = "campaign-lifecycle"
+binding = "CAMPAIGN_WORKFLOW"
+class_name = "CampaignLifecycleWorkflow"
+
+[[analytics_engine_datasets]]
+binding = "AD_METRICS"
+dataset = "anunciaedge_metrics"
+
+# ---------------------------------------------------------
+# Entorno Staging (--env staging)
+# Reemplazar IDs reales tras ejecutar:
+#   npx wrangler d1 create anunciaedge-db-staging
+#   npx wrangler kv namespace create CATALOG_KV --env staging
+# ---------------------------------------------------------
+[env.staging]
+name = "anunciaedge-api-staging"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+CORS_ORIGIN = "https://staging.anunciaedge.pages.dev"
+AI_MODE = "cloudflare"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "anunciaedge-db-staging"
+database_id = "REPLACE_WITH_STAGING_D1_ID"
+migrations_dir = "migrations"
+
+[[env.staging.r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "anunciaedge-media-staging"
+
+[[env.staging.kv_namespaces]]
+binding = "CATALOG_KV"
+id = "REPLACE_WITH_STAGING_KV_ID"
+
+[[env.staging.vectorize]]
+binding = "AD_VECTORS"
+index_name = "anunciaedge-embeddings-staging"
+
+[env.staging.ai]
+binding = "AI"
+
+[[env.staging.durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "AdChatRoom"
+
+[[env.staging.durable_objects.bindings]]
+name = "ALERT_HUB"
+class_name = "UserAlertHub"
+
+[[env.staging.queues.producers]]
+binding = "AD_EVENTS_QUEUE"
+queue = "ad-events-staging"
+
+[[env.staging.queues.consumers]]
+queue = "ad-events-staging"
+max_batch_size = 10
+max_retries = 3
+dead_letter_queue = "ad-events-staging-dlq"
+
+[[env.staging.workflows]]
+name = "campaign-lifecycle-staging"
+binding = "CAMPAIGN_WORKFLOW"
+class_name = "CampaignLifecycleWorkflow"
+
+[[env.staging.analytics_engine_datasets]]
+binding = "AD_METRICS"
+dataset = "anunciaedge_metrics_staging"
+
+# ---------------------------------------------------------
+# Entorno Producción (--env production)
+# ---------------------------------------------------------
+[env.production]
+name = "anunciaedge-api-prod"
+
+[env.production.vars]
+ENVIRONMENT = "production"
+CORS_ORIGIN = "https://anunciaedge.pages.dev"
+AI_MODE = "cloudflare"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "anunciaedge-db"
+database_id = "REPLACE_WITH_PROD_D1_ID"
+migrations_dir = "migrations"
+
+[[env.production.r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "anunciaedge-media"
+
+[[env.production.kv_namespaces]]
+binding = "CATALOG_KV"
+id = "REPLACE_WITH_PROD_KV_ID"
+
+[[env.production.vectorize]]
+binding = "AD_VECTORS"
+index_name = "anunciaedge-embeddings"
+
+[env.production.ai]
+binding = "AI"
+
+[[env.production.durable_objects.bindings]]
+name = "CHAT_ROOM"
+class_name = "AdChatRoom"
+
+[[env.production.durable_objects.bindings]]
+name = "ALERT_HUB"
+class_name = "UserAlertHub"
+
+[[env.production.queues.producers]]
+binding = "AD_EVENTS_QUEUE"
+queue = "ad-events"
+
+[[env.production.queues.consumers]]
+queue = "ad-events"
+max_batch_size = 10
+max_retries = 3
+dead_letter_queue = "ad-events-dlq"
+
+[[env.production.workflows]]
+name = "campaign-lifecycle"
+binding = "CAMPAIGN_WORKFLOW"
+class_name = "CampaignLifecycleWorkflow"
+
+[[env.production.analytics_engine_datasets]]
+binding = "AD_METRICS"
+dataset = "anunciaedge_metrics"

@@ -1,0 +1,552 @@
+import { applyD1Migrations, env, SELF } from 'cloudflare:test';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { calculateCtr, normalizeDistrict, type AdQueueEvent } from '@anunciaedge/shared';
+import type { Bindings } from '../src/env.js';
+import { resetRateLimitsForTests } from '../src/middleware/rateLimit.js';
+import { resetLocalMetricsForTests } from '../src/services/metrics.js';
+import { signHmacHex } from '../src/services/crypto.js';
+import { processAdModerationAndMatch } from '../src/queues/adModerationConsumer.js';
+import { expireCampaignInD1 } from '../src/workflows/CampaignLifecycleWorkflow.js';
+
+const testEnv = env as Bindings & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1] };
+
+async function registerUser(opts: {
+  name: string;
+  email: string;
+  role?: 'client' | 'mype';
+  district?: string;
+  turnstileToken?: string;
+}) {
+  return SELF.fetch('https://api.anunciaedge.local/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: opts.name,
+      email: opts.email,
+      password: 'PasswordSegura123!',
+      role: opts.role ?? 'mype',
+      district: opts.district ?? 'Huamanga',
+      turnstileToken: opts.turnstileToken ?? 'test-turnstile-ok',
+    }),
+  });
+}
+
+describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)', () => {
+  beforeAll(async () => {
+    await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
+  });
+
+  beforeEach(() => {
+    resetRateLimitsForTests();
+    resetLocalMetricsForTests();
+  });
+
+  it('Unitarias: normalización de distritos de Ayacucho y cálculo de CTR', () => {
+    expect(normalizeDistrict('jesus nazareno')).toBe('Jesús Nazareno');
+    expect(normalizeDistrict('  andres   avelino caceres ')).toBe('Andrés Avelino Cáceres');
+    expect(normalizeDistrict('Huamanga')).toBe('Huamanga');
+    expect(normalizeDistrict('Distrito Inexistente')).toBeNull();
+
+    expect(calculateCtr(500, 50)).toBe(10);
+    expect(calculateCtr(0, 0)).toBe(0);
+  });
+
+  it('CP-01 (RF-01 / RNF-04): Registro sin token válido de Turnstile devuelve 403 y no escribe en D1', async () => {
+    const email = 'bot-bloqueado@ayacucho.pe';
+
+    const resInvalid = await registerUser({
+      name: 'Bot Spam',
+      email,
+      turnstileToken: 'invalid-token',
+    });
+    expect(resInvalid.status).toBe(403);
+
+    const resMissing = await SELF.fetch('https://api.anunciaedge.local/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Bot Sin Token',
+        email,
+        password: 'PasswordSegura123!',
+        role: 'client',
+        district: 'Huamanga',
+      }),
+    });
+    expect(resMissing.status).toBe(403);
+
+    const row = await testEnv.DB.prepare('SELECT id FROM users WHERE email = ?')
+      .bind(email)
+      .first();
+    expect(row).toBeNull();
+  });
+
+  it('CP-02 (RF-02 / RF-03): Publicación de oferta con 3 fotos JPG en Huamanga guarda en R2 y D1 pending', async () => {
+    const reg = await registerUser({
+      name: 'TecniHuamanga MYPE',
+      email: 'cp02-mype@ayacucho.pe',
+      role: 'mype',
+      district: 'Huamanga',
+    });
+    expect(reg.status).toBe(201);
+    const { token } = (await reg.json()) as { token: string };
+
+    const formData = new FormData();
+    formData.append('type', 'offer');
+    formData.append('title', 'Reparación de laptops y cambio de SSD en Huamanga');
+    formData.append(
+      'description',
+      'Servicio técnico garantizado a domicilio para estudiantes y oficinas en el centro de Huamanga.',
+    );
+    formData.append('category', 'Tecnología y Reparaciones');
+    formData.append('district', 'Huamanga');
+    formData.append('pricePen', '75');
+    formData.append('turnstileToken', 'test-turnstile-ok');
+
+    for (let i = 1; i <= 3; i++) {
+      const fakeJpg = new File([new Uint8Array([0xff, 0xd8, 0xff, i])], `foto-${i}.jpg`, {
+        type: 'image/jpeg',
+      });
+      formData.append('images', fakeJpg);
+    }
+
+    const res = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    expect(res.status).toBe(201);
+
+    const body = (await res.json()) as {
+      ad: { id: string; status: string; mediaKeys: string[]; mediaUrls: string[] };
+      queued: boolean;
+    };
+
+    expect(body.queued).toBe(true);
+    expect(body.ad.status).toBe('pending');
+    expect(body.ad.mediaKeys).toHaveLength(3);
+
+    // Verificar existencia real en R2 y entrega con Cache-Control inmutable
+    for (const key of body.ad.mediaKeys) {
+      const obj = await testEnv.MEDIA_BUCKET.get(key);
+      expect(obj).not.toBeNull();
+    }
+
+    const mediaRes = await SELF.fetch(`https://api.anunciaedge.local${body.ad.mediaUrls[0]}`);
+    expect(mediaRes.status).toBe(200);
+    expect(mediaRes.headers.get('Cache-Control')).toContain('immutable');
+  });
+
+  it('CP-03 (RF-04 / RNF-02): Texto fraudulento/spam es rechazado por consumidor IA y escalado a consola Admin Zero Trust', async () => {
+    const reg = await registerUser({
+      name: 'Cuenta Sospechosa',
+      email: 'cp03-spam@ayacucho.pe',
+      role: 'client',
+    });
+    const { token, user } = (await reg.json()) as { token: string; user: { id: string } };
+
+    const createRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        type: 'offer',
+        title: 'Gana dinero fácil y duplica tu dinero hoy',
+        description:
+          'Inversión garantizada 100% seguro sin riesgo, deposita antes por yape adelantado obligatorio.',
+        category: 'Otros',
+        district: 'Huamanga',
+        pricePen: 100,
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const { ad } = (await createRes.json()) as { ad: { id: string } };
+
+    const outcome = await processAdModerationAndMatch(testEnv, {
+      adId: ad.id,
+      userId: user.id,
+      type: 'offer',
+      title: 'Gana dinero fácil y duplica tu dinero hoy',
+      description:
+        'Inversión garantizada 100% seguro sin riesgo, deposita antes por yape adelantado obligatorio.',
+      category: 'Otros',
+      district: 'Huamanga',
+      pricePen: 100,
+    });
+
+    expect(outcome.status).toBe('rejected');
+
+    const dbAd = await testEnv.DB.prepare('SELECT status FROM ads WHERE id = ?')
+      .bind(ad.id)
+      .first<{ status: string }>();
+    expect(dbAd?.status).toBe('rejected');
+
+    // Sin Zero Trust / admin, /api/admin/moderation debe devolver 403
+    const denied = await SELF.fetch('https://api.anunciaedge.local/api/admin/moderation', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(denied.status).toBe(403);
+
+    // Con header Cloudflare Access Zero Trust, debe listar la alerta escalada
+    const adminRes = await SELF.fetch('https://api.anunciaedge.local/api/admin/moderation?verdict=rejected', {
+      headers: { 'Cf-Access-Jwt-Assertion': 'header.payload.signature' },
+    });
+    expect(adminRes.status).toBe(200);
+    const { logs } = (await adminRes.json()) as { logs: Array<{ adId: string; verdict: string }> };
+    expect(logs.some((l) => l.adId === ad.id && l.verdict === 'rejected')).toBe(true);
+  });
+
+  it('CP-04 (RF-05 / RF-06): Match semántico UNSCH / Jesús Nazareno supera umbral 0.75 y dispara alerta', async () => {
+    const landlordReg = await registerUser({
+      name: 'Residencial Nazareno',
+      email: 'cp04-mype@ayacucho.pe',
+      role: 'mype',
+      district: 'Jesús Nazareno',
+    });
+    const landlord = (await landlordReg.json()) as { token: string; user: { id: string } };
+
+    const studentReg = await registerUser({
+      name: 'Estudiante UNSCH',
+      email: 'cp04-cli@unsch.edu.pe',
+      role: 'client',
+      district: 'Jesús Nazareno',
+    });
+    const student = (await studentReg.json()) as { token: string; user: { id: string } };
+
+    // 1. Crear y aprobar oferta: "Minidepa amoblado Jesús Nazareno"
+    const offerPayload = {
+      type: 'offer' as const,
+      title: 'Minidepa amoblado Jesús Nazareno cerca a la UNSCH',
+      description:
+        'Alquiler de habitación y minidepartamento amoblado con internet wifi y baño propio para estudiantes universitarios.',
+      category: 'Vivienda y Cuartos' as const,
+      district: 'Jesús Nazareno' as const,
+      pricePen: 420,
+    };
+
+    const offerRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${landlord.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(offerPayload),
+    });
+    const { ad: offerAd } = (await offerRes.json()) as { ad: { id: string } };
+
+    await processAdModerationAndMatch(testEnv, {
+      ...offerPayload,
+      adId: offerAd.id,
+      userId: landlord.user.id,
+    } satisfies AdQueueEvent);
+
+    // 2. Cliente publica necesidad: "Busco cuarto cerca a UNSCH"
+    const needPayload = {
+      type: 'need' as const,
+      title: 'Busco cuarto cerca a UNSCH',
+      description:
+        'Estudiante busca habitación o minidepa económico con wifi en Jesús Nazareno para este semestre.',
+      category: 'Vivienda y Cuartos' as const,
+      district: 'Jesús Nazareno' as const,
+      pricePen: 400,
+    };
+
+    const needRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${student.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(needPayload),
+    });
+    const { ad: needAd } = (await needRes.json()) as { ad: { id: string } };
+
+    const outcome = await processAdModerationAndMatch(testEnv, {
+      ...needPayload,
+      adId: needAd.id,
+      userId: student.user.id,
+    } satisfies AdQueueEvent);
+
+    expect(outcome.status).toBe('active');
+    expect(outcome.matchesFound).toBeGreaterThanOrEqual(1);
+
+    // Verificar persistencia del match en D1 con score >= 0.75
+    const matchesRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/ads/${needAd.id}/matches`,
+    );
+    expect(matchesRes.status).toBe(200);
+    const { matches } = (await matchesRes.json()) as {
+      matches: Array<{ matchedAdId: string; score: number }>;
+    };
+    const found = matches.find((m) => m.matchedAdId === offerAd.id);
+    expect(found).toBeDefined();
+    expect(found!.score).toBeGreaterThanOrEqual(0.75);
+
+    // Verificar alerta recibida en el Durable Object `UserAlertHub` del estudiante
+    const alertsRes = await SELF.fetch('https://api.anunciaedge.local/api/alerts', {
+      headers: { Authorization: `Bearer ${student.token}` },
+    });
+    expect(alertsRes.status).toBe(200);
+    const { alerts } = (await alertsRes.json()) as {
+      alerts: Array<{ matchedAdId: string; score: number }>;
+    };
+    expect(alerts.some((a) => a.matchedAdId === offerAd.id && a.score >= 0.75)).toBe(true);
+
+    // Verificar endpoint de búsqueda semántica híbrida `/api/search/semantic`
+    const searchRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/search/semantic?q=${encodeURIComponent('cuarto cerca a la UNSCH')}&type=offer&district=${encodeURIComponent('Jesús Nazareno')}`,
+    );
+    expect(searchRes.status).toBe(200);
+    const searchJson = (await searchRes.json()) as { items: Array<{ id: string }> };
+    expect(searchJson.items.some((i) => i.id === offerAd.id)).toBe(true);
+  });
+
+  it('CP-05 (RF-07 / RNF-05): Sala Durable Object conserva 20 mensajes en orden exacto en SQLite tras reconexión', async () => {
+    const u1 = (await (
+      await registerUser({ name: 'Vendedor MYPE', email: 'cp05-u1@ayacucho.pe', role: 'mype' })
+    ).json()) as { token: string; user: { id: string } };
+    const u2 = (await (
+      await registerUser({ name: 'Comprador UNSCH', email: 'cp05-u2@ayacucho.pe', role: 'client' })
+    ).json()) as { token: string; user: { id: string } };
+
+    const adRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${u1.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'offer',
+        title: 'Servicio de mudanza rápida en Carmen Alto',
+        description: 'Camioneta disponible para mudanzas universitarias y de departamentos.',
+        category: 'Transporte y Mudanzas',
+        district: 'Carmen Alto',
+        pricePen: 90,
+      }),
+    });
+    const { ad } = (await adRes.json()) as { ad: { id: string } };
+
+    const wsRes1 = await SELF.fetch(
+      `https://api.anunciaedge.local/api/chat/${ad.id}/ws?token=${encodeURIComponent(u1.token)}`,
+      { headers: { Upgrade: 'websocket' } },
+    );
+    const wsRes2 = await SELF.fetch(
+      `https://api.anunciaedge.local/api/chat/${ad.id}/ws?token=${encodeURIComponent(u2.token)}`,
+      { headers: { Upgrade: 'websocket' } },
+    );
+
+    expect(wsRes1.status).toBe(101);
+    expect(wsRes2.status).toBe(101);
+
+    const ws1 = wsRes1.webSocket!;
+    const ws2 = wsRes2.webSocket!;
+    ws1.accept();
+    ws2.accept();
+
+    const receivedByWs2: string[] = [];
+    const donePromise = new Promise<void>((resolve) => {
+      ws2.addEventListener('message', (evt) => {
+        const parsed = JSON.parse(String(evt.data)) as {
+          type: string;
+          message?: { body: string };
+        };
+        if (parsed.type === 'message' && parsed.message) {
+          receivedByWs2.push(parsed.message.body);
+          if (receivedByWs2.length >= 20) resolve();
+        }
+      });
+    });
+
+    // Enviar 20 mensajes intercalados entre ambos usuarios
+    for (let i = 1; i <= 20; i++) {
+      const sender = i % 2 === 1 ? ws1 : ws2;
+      sender.send(JSON.stringify({ body: `Mensaje #${i}` }));
+    }
+
+    await donePromise;
+    ws1.close();
+    ws2.close();
+
+    // Reconectar y consultar historial SQLite persistido en el Durable Object
+    const historyRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/chat/${ad.id}/history`,
+      { headers: { Authorization: `Bearer ${u1.token}` } },
+    );
+    expect(historyRes.status).toBe(200);
+    const { messages } = (await historyRes.json()) as { messages: Array<{ body: string }> };
+    expect(messages).toHaveLength(20);
+    expect(messages.map((m) => m.body)).toEqual(receivedByWs2);
+  });
+
+  it('CP-06 (RF-09 / RNF-02): Campaña destacada de 3 días activa is_featured=1 tras webhook HMAC y revierte a 0 al expirar', async () => {
+    const reg = await registerUser({
+      name: 'Restaurante Ayacucho',
+      email: 'cp06-mype@ayacucho.pe',
+      role: 'mype',
+      district: 'San Juan Bautista',
+    });
+    const { token, user } = (await reg.json()) as { token: string; user: { id: string } };
+
+    const adPayload = {
+      type: 'offer' as const,
+      title: 'Puca picante y chicharrón los domingos',
+      description: 'Tradicional picantería en San Juan Bautista con delivery a todo Ayacucho.',
+      category: 'Gastronomía y Delivery' as const,
+      district: 'San Juan Bautista' as const,
+      pricePen: 22,
+    };
+    const adRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(adPayload),
+    });
+    const { ad } = (await adRes.json()) as { ad: { id: string } };
+    await processAdModerationAndMatch(testEnv, { ...adPayload, adId: ad.id, userId: user.id });
+
+    // 1. Crear campaña de 3 días (con sleep abreviado en entorno test)
+    const cmpRes = await SELF.fetch('https://api.anunciaedge.local/api/campaigns', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'X-Test-Sleep': '1 second',
+      },
+      body: JSON.stringify({ adId: ad.id, daysDuration: 3 }),
+    });
+    expect(cmpRes.status).toBe(201);
+    const { campaign } = (await cmpRes.json()) as {
+      campaign: { id: string; amountPen: number; paymentStatus: string };
+    };
+    expect(campaign.paymentStatus).toBe('pending');
+
+    // 2. Confirmar pago con webhook firmado HMAC-SHA256
+    const webhookBody = JSON.stringify({
+      paymentReference: 'YAPE-CP06-001',
+      status: 'paid',
+      amountPen: campaign.amountPen,
+    });
+    const sig = await signHmacHex(webhookBody, testEnv.WEBHOOK_SECRET!);
+
+    const whRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/campaigns/${campaign.id}/webhook`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Webhook-Signature': sig,
+        },
+        body: webhookBody,
+      },
+    );
+    expect(whRes.status).toBe(200);
+
+    const activeRow = await testEnv.DB.prepare('SELECT is_featured FROM ads WHERE id = ?')
+      .bind(ad.id)
+      .first<{ is_featured: number }>();
+    expect(activeRow?.is_featured).toBe(1);
+
+    // 3. Verificar expiración idempotente tras `step.sleep`
+    await expireCampaignInD1(testEnv, { campaignId: campaign.id, adId: ad.id });
+
+    const expiredRow = await testEnv.DB.prepare('SELECT is_featured FROM ads WHERE id = ?')
+      .bind(ad.id)
+      .first<{ is_featured: number }>();
+    expect(expiredRow?.is_featured).toBe(0);
+  });
+
+  it('CP-07 (RF-10 / RNF-01): 500 impresiones + 50 clics en Analytics Engine sin degradar lecturas KV/D1 (< 150ms)', async () => {
+    const reg = await registerUser({
+      name: 'Tienda Centro',
+      email: 'cp07-mype@ayacucho.pe',
+      role: 'mype',
+      district: 'Huamanga',
+    });
+    const { token, user } = (await reg.json()) as { token: string; user: { id: string } };
+
+    const adPayload = {
+      type: 'offer' as const,
+      title: 'Impresiones y anillados frente a la UNSCH',
+      description: 'Copias, ploteos de planos y empastado de tesis en Huamanga.',
+      category: 'Educación y Clases' as const,
+      district: 'Huamanga' as const,
+      pricePen: 15,
+    };
+    const adRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(adPayload),
+    });
+    const { ad } = (await adRes.json()) as { ad: { id: string } };
+    await processAdModerationAndMatch(testEnv, { ...adPayload, adId: ad.id, userId: user.id });
+
+    // Disparar 500 impresiones y 50 clics en lotes concurrentes consumiendo cada body (buena práctica en workerd)
+    const sendBatch = async (eventType: 'impression' | 'click', total: number) => {
+      const batchSize = 25;
+      for (let offset = 0; offset < total; offset += batchSize) {
+        const count = Math.min(batchSize, total - offset);
+        const batch = Array.from({ length: count }, async () => {
+          const res = await SELF.fetch('https://api.anunciaedge.local/api/analytics/event', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ adId: ad.id, eventType, district: 'Huamanga' }),
+          });
+          await res.text();
+          return res.status;
+        });
+        const statuses = await Promise.all(batch);
+        expect(statuses.every((s) => s === 202)).toBe(true);
+      }
+    };
+
+    await sendBatch('impression', 500);
+    await sendBatch('click', 50);
+
+    // Primera lectura llena caché KV (MISS), segunda lectura responde desde KV (HIT) < 150ms
+    const firstList = await SELF.fetch('https://api.anunciaedge.local/api/ads?district=Huamanga');
+    expect(firstList.headers.get('X-Cache')).toBe('MISS');
+
+    const t0 = performance.now();
+    const secondList = await SELF.fetch('https://api.anunciaedge.local/api/ads?district=Huamanga');
+    const elapsedMs = performance.now() - t0;
+
+    expect(secondList.status).toBe(200);
+    expect(secondList.headers.get('X-Cache')).toBe('HIT');
+    expect(elapsedMs).toBeLessThan(150);
+
+    const metricsRes = await SELF.fetch(`https://api.anunciaedge.local/api/analytics/${ad.id}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(metricsRes.status).toBe(200);
+    const { metrics } = (await metricsRes.json()) as {
+      metrics: { impressions: number; clicks: number; ctr: number };
+    };
+    expect(metrics.impressions).toBeGreaterThanOrEqual(500);
+    expect(metrics.clicks).toBe(50);
+    expect(metrics.ctr).toBeGreaterThan(0);
+  }, 30000);
+
+  it('CP-08 (RNF-06): Exceso de peticiones a /api/ai/enhance devuelve 429 Too Many Requests', async () => {
+    const reg = await registerUser({
+      name: 'Usuario IA',
+      email: 'cp08-ai@ayacucho.pe',
+      role: 'mype',
+    });
+    const { token } = (await reg.json()) as { token: string };
+
+    let lastStatus = 200;
+    for (let i = 0; i < 6; i++) {
+      const res = await SELF.fetch('https://api.anunciaedge.local/api/ai/enhance', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '190.236.10.55',
+        },
+        body: JSON.stringify({
+          type: 'offer',
+          title: 'Vendo laptop usada buen estado',
+          description: 'Laptop Core i5 con 16GB RAM y disco SSD en Huamanga.',
+          district: 'Huamanga',
+        }),
+      });
+      lastStatus = res.status;
+      if (i < 5) {
+        expect(res.status).toBe(200);
+      }
+    }
+
+    expect(lastStatus).toBe(429);
+  });
+});

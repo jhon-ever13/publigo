@@ -1,0 +1,18 @@
+{
+  "name": "anunciaedge",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@anunciaedge/api",
+    "dev:web": "npm run dev --workspace=@anunciaedge/web",
+    "build": "npm run build --workspace=@anunciaedge/shared && npm run build --workspace=@anunciaedge/web",
+    "typecheck": "npm run typecheck --workspace=@anunciaedge/shared && npm run typecheck --workspace=@anunciaedge/api && npm run typecheck --workspace=@anunciaedge/web",
+    "test": "npm run test --workspace=@anunciaedge/api",
+    "db:migrate:local": "npm run db:migrate:local --workspace=@anunciaedge/api",
+    "db:seed:local": "npm run db:seed:local --workspace=@anunciaedge/api"
+  }
+}

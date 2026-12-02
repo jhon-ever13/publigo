@@ -1,0 +1,260 @@
+import type {
+  AdAnalyticsDTO,
+  AdCategory,
+  AdDTO,
+  AdMatchDTO,
+  AdType,
+  AyacuchoDistrict,
+  CampaignDTO,
+  MatchAlertDTO,
+  ModerationLogDTO,
+  UserDTO,
+} from '@anunciaedge/shared';
+
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
+const TOKEN_STORAGE_KEY = 'anunciaedge_jwt';
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export interface ApiResult<T> {
+  data: T;
+  cacheHeader: string | null;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
+  const token = getStoredToken();
+  const headers = new Headers(init.headers);
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (!(init.body instanceof FormData) && !headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const text = await res.text();
+  let json: Record<string, unknown> = {};
+  if (text) {
+    try {
+      json = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      json = {};
+    }
+  }
+
+  if (!res.ok) {
+    const apiError = typeof json.error === 'string' ? json.error : null;
+    const message =
+      apiError ??
+      (res.status === 500 && !text
+        ? 'No se pudo conectar con la API local (puerto 8787). Ejecuta "npm run dev:api" en otra terminal.'
+        : `Error HTTP ${res.status}`);
+    throw new Error(message);
+  }
+
+  return {
+    data: json as T,
+    cacheHeader: res.headers.get('X-Cache'),
+  };
+}
+
+export function buildWsUrl(path: string): string {
+  const token = getStoredToken();
+  const sep = path.includes('?') ? '&' : '?';
+  const authPath = token ? `${path}${sep}token=${encodeURIComponent(token)}` : path;
+
+  if (API_BASE) {
+    const wsBase = API_BASE.replace(/^http/, 'ws');
+    return `${wsBase}${authPath}`;
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}${authPath}`;
+}
+
+export const api = {
+  register(payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: 'client' | 'mype';
+    district: AyacuchoDistrict;
+    turnstileToken: string;
+  }) {
+    return request<{ user: UserDTO; token: string }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  login(payload: { email: string; password: string }) {
+    return request<{ user: UserDTO; token: string }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  me() {
+    return request<{ user: UserDTO }>('/api/auth/me');
+  },
+
+  listAds(params: {
+    type?: AdType;
+    category?: AdCategory;
+    district?: AyacuchoDistrict;
+    featured?: boolean;
+    q?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const sp = new URLSearchParams();
+    if (params.type) sp.set('type', params.type);
+    if (params.category) sp.set('category', params.category);
+    if (params.district) sp.set('district', params.district);
+    if (params.featured) sp.set('featured', 'true');
+    if (params.q) sp.set('q', params.q);
+    if (params.page) sp.set('page', String(params.page));
+    if (params.limit) sp.set('limit', String(params.limit));
+    const qs = sp.toString();
+    return request<{
+      items: AdDTO[];
+      pagination: { page: number; limit: number; total: number };
+      cache: 'HIT' | 'MISS';
+    }>(`/api/ads${qs ? `?${qs}` : ''}`);
+  },
+
+  myAds() {
+    return request<{ items: AdDTO[] }>('/api/ads/mine');
+  },
+
+  getAd(id: string) {
+    return request<{ ad: AdDTO; cache: 'HIT' | 'MISS' }>(`/api/ads/${encodeURIComponent(id)}`);
+  },
+
+  getAdMatches(id: string) {
+    return request<{ matches: AdMatchDTO[] }>(`/api/ads/${encodeURIComponent(id)}/matches`);
+  },
+
+  createAd(formData: FormData) {
+    return request<{ ad: AdDTO; queued: boolean; message: string }>('/api/ads', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  togglePauseAd(id: string) {
+    return request<{ id: string; status: string }>(`/api/ads/${encodeURIComponent(id)}/pause`, {
+      method: 'POST',
+    });
+  },
+
+  semanticSearch(params: {
+    q: string;
+    type?: AdType;
+    district?: AyacuchoDistrict;
+    category?: AdCategory;
+  }) {
+    const sp = new URLSearchParams({ q: params.q });
+    if (params.type) sp.set('type', params.type);
+    if (params.district) sp.set('district', params.district);
+    if (params.category) sp.set('category', params.category);
+    return request<{ query: string; items: AdDTO[]; cache: 'HIT' | 'MISS' }>(
+      `/api/search/semantic?${sp.toString()}`,
+    );
+  },
+
+  enhanceCopy(payload: {
+    type: AdType;
+    title: string;
+    description: string;
+    category?: AdCategory;
+    district?: AyacuchoDistrict;
+    turnstileToken?: string;
+  }) {
+    return request<{
+      improvedTitle: string;
+      improvedDescription: string;
+      suggestedTags: string[];
+      engine: string;
+    }>('/api/ai/enhance', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createCampaign(payload: { adId: string; daysDuration: 3 | 7 | 15 }) {
+    return request<{
+      campaign: CampaignDTO;
+      paymentInstructions: { amountPen: number; reference: string; webhookEndpoint: string };
+    }>('/api/campaigns', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  simulateDevCampaignPayment(campaignId: string, amountPen: number) {
+    return request<{ campaign: CampaignDTO; workflowNotified: boolean }>(
+      `/api/campaigns/${encodeURIComponent(campaignId)}/webhook`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          paymentReference: `YAPE-${Date.now().toString(36).toUpperCase()}`,
+          status: 'paid',
+          amountPen,
+        }),
+      },
+    );
+  },
+
+  myCampaigns() {
+    return request<{ items: CampaignDTO[] }>('/api/campaigns/mine');
+  },
+
+  getAnalytics(adId: string) {
+    return request<{ metrics: AdAnalyticsDTO }>(`/api/analytics/${encodeURIComponent(adId)}`);
+  },
+
+  recordEvent(adId: string, eventType: 'impression' | 'click' | 'contact', district?: string) {
+    return request<{ recorded: boolean }>('/api/analytics/event', {
+      method: 'POST',
+      body: JSON.stringify({ adId, eventType, district }),
+    });
+  },
+
+  getAlerts() {
+    return request<{ alerts: MatchAlertDTO[] }>('/api/alerts');
+  },
+
+  adminOverview() {
+    return request<{
+      usersTotal: number;
+      adsByStatus: Array<{ status: string; total: number }>;
+      paidCampaignsTotal: number;
+      pendingEscalations: number;
+      environment: string;
+    }>('/api/admin/overview');
+  },
+
+  adminModerationLogs() {
+    return request<{ logs: ModerationLogDTO[] }>('/api/admin/moderation');
+  },
+
+  adminReview(adId: string, decision: 'approve' | 'reject', reason?: string) {
+    return request<{ adId: string; status: string }>(
+      `/api/admin/moderation/${encodeURIComponent(adId)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ decision, reason }),
+      },
+    );
+  },
+};

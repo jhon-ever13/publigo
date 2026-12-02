@@ -1,0 +1,76 @@
+name: AnunciaEdge CI/CD (100% Cloudflare)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  quality-and-tests:
+    name: TypeCheck, Build PWA y Suite Vitest (Workers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy-staging:
+    name: Migración D1 + Despliegue Staging (Workers y Pages)
+    needs: quality-and-tests
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Aplicar migraciones D1 (Staging)
+        working-directory: apps/api
+        run: npx wrangler d1 migrations apply anunciaedge-db-staging --env staging --remote
+      - name: Desplegar API Worker, Durable Objects, Queues y Workflows (Staging)
+        working-directory: apps/api
+        run: npx wrangler deploy --env staging
+      - name: Build y despliegue PWA en Cloudflare Pages (Staging)
+        run: |
+          npm run build --workspace=@anunciaedge/web
+          npx wrangler pages deploy apps/web/dist --project-name anunciaedge-web --branch staging
+
+  deploy-production:
+    name: Migración D1 + Despliegue Producción
+    needs: deploy-staging
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Aplicar migraciones D1 (Producción)
+        working-directory: apps/api
+        run: npx wrangler d1 migrations apply anunciaedge-db --env production --remote
+      - name: Desplegar API Worker Producción
+        working-directory: apps/api
+        run: npx wrangler deploy --env production
+      - name: Desplegar PWA Producción en Cloudflare Pages
+        run: |
+          npm run build --workspace=@anunciaedge/web
+          npx wrangler pages deploy apps/web/dist --project-name anunciaedge-web --branch main
