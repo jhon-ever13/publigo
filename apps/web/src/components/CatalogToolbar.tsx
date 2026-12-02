@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Grid2X2, Package, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { AD_CATEGORIES, AYACUCHO_DISTRICTS, type AdCategory, type AdType, type AyacuchoDistrict } from '@anunciaedge/shared';
 
 export interface CatalogFilters {
@@ -9,12 +9,6 @@ export interface CatalogFilters {
 }
 
 type CatalogView = AdType | '';
-
-const views = [
-  { value: '', label: 'Todos', icon: Grid2X2, selected: 'bg-slate-900 text-white' },
-  { value: 'offer', label: 'Ofertas', icon: Package, selected: 'bg-amber-200 text-amber-950' },
-  { value: 'need', label: 'Solicitudes', icon: Search, selected: 'bg-emerald-100 text-emerald-950' },
-] as const;
 
 const searchExamples = {
   '': 'Ej. alquiler, reparación de laptops…',
@@ -26,7 +20,6 @@ const fieldClass = 'pg-field mt-1.5 block';
 
 interface CatalogToolbarProps {
   view: CatalogView;
-  onViewChange: (view: CatalogView) => void;
   query: string;
   onQueryChange: (query: string) => void;
   onSearch: (event: FormEvent<HTMLFormElement>) => void;
@@ -37,33 +30,19 @@ interface CatalogToolbarProps {
 }
 
 export function CatalogToolbar({
-  view, onViewChange, query, onQueryChange, onSearch, semanticMode, onSemanticChange, filters, onFiltersChange,
+  view, query, onQueryChange, onSearch, semanticMode, onSemanticChange, filters, onFiltersChange,
 }: CatalogToolbarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const queryInput = useRef<HTMLInputElement>(null);
   const filterCount = Number(Boolean(filters.district)) + Number(Boolean(filters.category)) + Number(filters.featured);
 
   return (
-    <section aria-label="Buscar y explorar avisos" className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 sm:pt-7">
-      <div className="pg-hero overflow-hidden rounded-t-3xl px-5 pb-6 pt-6 sm:px-8 sm:pb-8 sm:pt-8">
-          <h2 className="max-w-xl text-2xl font-extrabold tracking-tight sm:text-4xl">Encuentra lo que buscas en Ayacucho</h2>
-          <p className="mt-2 max-w-lg text-sm text-slate-200 sm:text-base">Explora ofertas locales o encuentra a personas que buscan lo que ofreces.</p>
+    <section aria-label="Buscar y explorar avisos" className="mx-auto max-w-6xl space-y-4 px-4 pt-5 sm:px-6 sm:pt-7">
+      <div className="rounded-3xl border border-amber-200/70 bg-linear-to-br from-amber-100 via-amber-50 to-white px-5 py-6 sm:px-8 sm:py-8">
+        <h2 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-[-0.055em] text-slate-950 sm:text-[2.625rem]">Encuentra lo que buscas en Ayacucho</h2>
+        <p className="mt-2 max-w-lg text-sm leading-relaxed text-slate-700 sm:text-base">Explora ofertas locales o encuentra a personas que buscan lo que ofreces.</p>
       </div>
-      <div className="pg-surface space-y-3 rounded-t-none border-t-0 p-3 sm:p-5">
-        <div role="group" aria-label="Tipo de aviso" className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1.5 sm:gap-1.5">
-          {views.map(({ value, label, icon: Icon, selected }) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={view === value}
-              onClick={() => onViewChange(value)}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold transition-colors ${focusRing} ${view === value ? selected : 'text-slate-700 hover:bg-white hover:text-slate-950'}`}
-            >
-              <Icon aria-hidden="true" className="hidden size-4 shrink-0 min-[420px]:block" /> {label}
-            </button>
-          ))}
-        </div>
-
+      <div className="pg-surface space-y-3 p-3 sm:p-4">
         <div className="flex flex-col gap-2 sm:flex-row">
           <form role="search" onSubmit={onSearch} className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 p-1.5 focus-within:border-amber-700 focus-within:bg-white">
             <Search aria-hidden="true" className="ml-2 size-5 shrink-0 text-slate-500" />

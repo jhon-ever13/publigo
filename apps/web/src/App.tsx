@@ -6,9 +6,9 @@ import {
   Image,
   MapPin,
   Megaphone,
+  Menu,
   MessageCircle,
   Plus,
-  Shield,
   User as UserIcon,
 } from 'lucide-react';
 import {
@@ -27,13 +27,15 @@ import { AccountPage } from './components/AccountPage.js';
 import { BoostPage } from './components/BoostPage.js';
 import { CatalogToolbar, type CatalogFilters } from './components/CatalogToolbar.js';
 import { MyPublications } from './components/MyPublications.js';
+import { AppSidebar, type AppSection } from './components/AppSidebar.js';
 
 const emptyCatalogFilters: CatalogFilters = { district: '', category: '', featured: false };
 const catalogPageSize = 18;
 
 export function App() {
   const [user, setUser] = useState<UserDTO | null>(null);
-  const [tab, setTab] = useState<'explore' | 'mine' | 'account' | 'boost'>('explore');
+  const [tab, setTab] = useState<AppSection>('explore');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phone, setPhone] = useState('');
   const [ads, setAds] = useState<AdDTO[]>([]);
   const [myAds, setMyAds] = useState<AdDTO[]>([]);
@@ -198,9 +200,15 @@ export function App() {
   }
 
   function changeCatalogView(view: AdType | '') {
-    setTab('explore');
+    goToSection('explore');
     setTypeFilter(view);
     setCatalogPage(1);
+  }
+
+  function goToSection(section: AppSection) {
+    setShowAlerts(false);
+    setTab(section);
+    window.scrollTo(0, 0);
   }
 
   function startPublishing() {
@@ -258,28 +266,51 @@ export function App() {
   const displayedAds = ads.filter((ad) => ad.userId !== user?.id);
   const accountArea = tab !== 'explore';
   const hasCatalogCriteria = Boolean(appliedQuery || typeFilter || filters.district || filters.category || filters.featured);
+  const sectionTitles = { explore: 'Explorar avisos', account: 'Mi cuenta', mine: 'Mis publicaciones', boost: 'PubliGo Boost' };
 
   return (
-    <div className="min-h-dvh pb-16">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950 text-white shadow-sm">
-        <div className="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-400 text-slate-950">
-              <Megaphone aria-hidden="true" className="size-5" />
-            </div>
-            <div>
-              <h1 className="text-sm font-extrabold tracking-tight sm:text-lg">AnunciaEdge</h1>
-              <p className="hidden text-xs text-slate-300 sm:block">Ayacucho, Perú</p>
-            </div>
+    <div className="min-h-dvh pb-16 lg:pl-64">
+      <AppSidebar
+        section={tab}
+        catalogView={typeFilter}
+        user={user}
+        mobileOpen={mobileMenuOpen}
+        onMobileClose={() => setMobileMenuOpen(false)}
+        onExplore={changeCatalogView}
+        onAccount={() => user ? goToSection('account') : setAuthPurpose('sign-in')}
+        onPublications={() => goToSection('mine')}
+        onPublish={startPublishing}
+        onAdmin={() => setAdminOpen(true)}
+      />
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="relative mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              aria-label="Abrir menú"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="publigo-navigation"
+              onClick={() => { setShowAlerts(false); setMobileMenuOpen(true); }}
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-950 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 lg:hidden"
+            >
+              <Menu aria-hidden="true" className="size-5" />
+            </button>
+            <h1 className="truncate text-sm font-extrabold tracking-tight text-slate-950 sm:text-base">
+              <span className="lg:hidden">PubliGo</span>
+              <span className="hidden lg:inline">{sectionTitles[tab]}</span>
+            </h1>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={startPublishing} className="pg-primary px-3 lg:hidden">
+              <Plus aria-hidden="true" className="size-4" /> Publicar
+            </button>
             {user && (
               <>
                 <button
                   type="button"
                   onClick={() => setShowAlerts((v) => !v)}
-                  className="relative grid size-10 place-items-center rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700"
+                  className="relative grid size-10 place-items-center rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-amber-700"
                   aria-label="Alertas de coincidencia IA"
                   aria-expanded={showAlerts}
                 >
@@ -314,52 +345,6 @@ export function App() {
                 )}
               </>
             )}
-
-            {user?.role === 'admin' && (
-              <button
-                type="button"
-                onClick={() => setAdminOpen(true)}
-                aria-label="Administración"
-                className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-amber-500/20 px-2.5 text-xs font-semibold text-amber-300 hover:bg-amber-500/30 sm:px-3"
-              >
-                <Shield className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Admin</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              aria-label="Publicar aviso"
-              onClick={startPublishing}
-              className="pg-primary min-h-10 px-2.5 text-xs sm:px-4 sm:text-sm"
-            >
-              <Plus aria-hidden="true" className="size-4" /> <span>Publicar<span className="hidden sm:inline"> aviso</span></span>
-            </button>
-
-            {user ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAlerts(false);
-                  setTab('account');
-                  window.scrollTo(0, 0);
-                }}
-                aria-label="Mi cuenta"
-                title="Mi cuenta"
-                aria-current={tab === 'account' ? 'page' : undefined}
-                className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold ${accountArea ? 'bg-amber-200 text-slate-950' : 'bg-slate-800 text-white hover:bg-slate-700'}`}
-              >
-                <UserIcon aria-hidden="true" className="h-4 w-4" />
-                <span className="hidden min-[375px]:inline">Mi cuenta</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthPurpose('sign-in')}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-slate-800 px-3 text-xs font-semibold text-white hover:bg-slate-700"
-              >
-                <UserIcon className="h-3.5 w-3.5" /> Ingresar
-              </button>
-            )}
           </div>
         </div>
       </header>
@@ -367,7 +352,6 @@ export function App() {
       {!accountArea && (
         <CatalogToolbar
           view={typeFilter}
-          onViewChange={changeCatalogView}
           query={searchQuery}
           onQueryChange={changeSearchQuery}
           onSearch={handleSearchSubmit}
@@ -393,10 +377,7 @@ export function App() {
 
       {/* Listado de anuncios */}
       {tab === 'boost' && user ? (
-        <BoostPage onBack={() => {
-          setTab('account');
-          window.scrollTo(0, 0);
-        }} />
+        <BoostPage onBack={() => goToSection('account')} />
       ) : tab === 'account' && user ? (
         <AccountPage
           key={user.id}
@@ -405,18 +386,9 @@ export function App() {
           adsStatus={myAdsStatus}
           phone={phone}
           onPhoneChange={setPhone}
-          onOpenBoost={() => {
-            setTab('boost');
-            window.scrollTo(0, 0);
-          }}
-          onExplore={() => {
-            setTab('explore');
-            window.scrollTo(0, 0);
-          }}
-          onOpenAds={() => {
-            setTab('mine');
-            window.scrollTo(0, 0);
-          }}
+          onOpenBoost={() => goToSection('boost')}
+          onExplore={() => goToSection('explore')}
+          onOpenAds={() => goToSection('mine')}
           onPublish={() => setPublishOpen(true)}
           onLogout={handleLogout}
           onRetryAds={() => void loadMine()}
@@ -426,10 +398,7 @@ export function App() {
         <MyPublications
           ads={myAds.filter((ad) => ad.userId === user.id)}
           status={myAdsStatus}
-          onBack={() => {
-            setTab('account');
-            window.scrollTo(0, 0);
-          }}
+          onBack={() => goToSection('account')}
           onPublish={startPublishing}
           onRetry={() => void loadMine()}
           onStats={setSelectedAd}
@@ -445,7 +414,7 @@ export function App() {
           </h2>
         </div>
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {[1, 2, 3].map((n) => (
               <div key={n} className="pg-surface h-64 animate-pulse bg-slate-100 motion-reduce:animate-none" />
             ))}
@@ -477,7 +446,7 @@ export function App() {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {displayedAds.map((ad) => (
               <article
                 key={ad.id}
