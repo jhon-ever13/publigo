@@ -17,7 +17,7 @@ import {
   type MatchAlertDTO,
   type UserDTO,
 } from '@anunciaedge/shared';
-import { api, buildWsUrl, getStoredToken, SESSION_EXPIRED_EVENT, setStoredToken } from './lib/api.js';
+import { api, buildWsUrl, getStoredToken, mediaUrl, SESSION_EXPIRED_EVENT, setStoredToken } from './lib/api.js';
 import { AuthModal } from './components/AuthModal.js';
 import { PublishModal } from './components/PublishModal.js';
 import { AdDetailModal } from './components/AdDetailModal.js';
@@ -34,10 +34,12 @@ import { SavedPage } from './components/SavedPage.js';
 import { WhatsAppContact } from './components/WhatsAppContact.js';
 import { catalogParams, emptyCatalogFilters, hasPriceOrOrder, loadContactPhone, publicAdContact, searchAllAds, storeContactPhone, type CatalogSearch } from './lib/marketplace.js';
 import { useSavedMarketplace, useSavedSearchChecks } from './lib/savedMarketplace.js';
+import { currentOwnerAd, isPublicAd, remainingTime, useServerTime } from './lib/publicationTime.js';
 
 const catalogPageSize = 18;
 
 export function App() {
+  const now = useServerTime();
   const [user, setUser] = useState<UserDTO | null>(null);
   const [tab, setTab] = useState<AppSection>('explore');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -48,6 +50,7 @@ export function App() {
   const [myAdsStatus, setMyAdsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const myAdsRequest = useRef(0);
   const catalogRequest = useRef(0);
+  const detailRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
   const [catalogPage, setCatalogPage] = useState(1);
@@ -153,9 +156,9 @@ export function App() {
     return () => ws.close();
   }, [user]);
 
-  const loadCatalog = useCallback(async () => {
+  const loadCatalog = useCallback(async (background = false) => {
     const request = ++catalogRequest.current;
-    setLoading(true);
+    if (!background) setLoading(true);
     setCatalogError('');
     try {
       const criteria = { query: appliedQuery, type: typeFilter, semantic: semanticMode, filters };
@@ -203,6 +206,47 @@ export function App() {
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog]);
+
+  const expiredCatalogItem = ads.some((ad) => Date.parse(ad.expiresAt) <= now);
+  const ownerItems = myAds.map((ad) => currentOwnerAd(ad, now));
+  const ownerStateChanged = ownerItems.some((ad, index) => ad !== myAds[index]);
+  useEffect(() => {
+    if (tab === 'explore' && expiredCatalogItem) void loadCatalog(true);
+  }, [expiredCatalogItem, tab, loadCatalog]);
+  useEffect(() => {
+    if (ownerStateChanged) void loadMine();
+  }, [ownerStateChanged, loadMine]);
+
+  useEffect(() => {
+    function refresh() {
+      if (document.hidden) return;
+      if (tab === 'explore') void loadCatalog(true);
+      if (user && ['mine', 'account', 'boost'].includes(tab)) void loadMine();
+    }
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [tab, user, loadCatalog, loadMine]);
+
+  useEffect(() => {
+    // A page may stay open while a different publication becomes eligible.
+    if (tab !== 'explore') return;
+    const interval = window.setInterval(() => { if (!document.hidden) void loadCatalog(true); }, 60000);
+    return () => window.clearInterval(interval);
+  }, [tab, loadCatalog]);
+
+  const publicDetailId = selectedAd && selectedAd.userId !== user?.id ? selectedAd.id : null;
+  useEffect(() => {
+    if (!publicDetailId) return;
+    let current = true;
+    const refresh = () => {
+      if (document.hidden) return;
+      void api.getAd(publicDetailId).then(({ data }) => {
+        if (current) setSelectedAd(isPublicAd(data.ad) ? data.ad : null);
+      }).catch(() => { if (current) setSelectedAd(null); });
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => { current = false; document.removeEventListener('visibilitychange', refresh); };
+  }, [publicDetailId]);
 
   useEffect(() => {
     const query = searchQuery.trim();
@@ -283,6 +327,7 @@ export function App() {
   }
 
   function startContact(ad: AdDTO) {
+    if (!isPublicAd(ad)) { setToast('Este aviso ya no está disponible.'); return; }
     if (!user) {
       setPendingContact(ad);
       setAuthPurpose('contact');
@@ -293,22 +338,30 @@ export function App() {
     setChatAd(ad);
   }
 
-  function openCatalogAd(ad: AdDTO) {
-    setSelectedAd(ad);
-    void api.recordEvent(ad.id, 'click', ad.district).catch(() => undefined);
-  }
-
-  async function openAlert(adId: string) {
-    setShowAlerts(false);
+  async function openPublicAd(adId: string) {
+    const request = ++detailRequest.current;
     try {
       const { data } = await api.getAd(adId);
+      if (request !== detailRequest.current) return;
+      if (!isPublicAd(data.ad)) throw new Error();
       setSelectedAd(data.ad);
+      void api.recordEvent(data.ad.id, 'click', data.ad.district).catch(() => undefined);
     } catch {
+      if (request !== detailRequest.current) return;
+      setSelectedAd(null);
       setToast('Este aviso ya no está disponible.');
     }
   }
 
+  function openCatalogAd(ad: AdDTO) { void openPublicAd(ad.id); }
+
+  function openAlert(adId: string) {
+    setShowAlerts(false);
+    return openPublicAd(adId);
+  }
+
   const clearSession = useCallback(() => {
+    detailRequest.current++;
     myAdsRequest.current++;
     setStoredToken(null);
     setUser(null);
@@ -348,7 +401,8 @@ export function App() {
     setToast('Perfil actualizado.');
   }
 
-  const othersAds = Array.from(new Map(ads.map((ad) => [ad.id, ad])).values()).filter((ad) => ad.userId !== user?.id);
+  const currentAds = ads.filter((ad) => isPublicAd(ad, now));
+  const othersAds = Array.from(new Map(currentAds.map((ad) => [ad.id, ad])).values()).filter((ad) => ad.userId !== user?.id);
   const totalForPagination = clientSearch ? othersAds.length : catalogTotal;
   const currentPage = Math.min(catalogPage, Math.max(1, Math.ceil(totalForPagination / catalogPageSize)));
   const displayedAds = clientSearch ? othersAds.slice((currentPage - 1) * catalogPageSize, currentPage * catalogPageSize) : othersAds;
@@ -486,12 +540,12 @@ export function App() {
       ) : tab === 'orders' && user ? (
         <OrdersPage userId={user.id} onChange={() => { setOrderRefresh((n) => n + 1); void loadCatalog(); }} />
       ) : tab === 'boost' && user ? (
-        <BoostPage ads={myAds} adsStatus={myAdsStatus} initialAdId={boostAdId} onRetryAds={() => void loadMine()} onBack={() => goToSection('account')} />
+        <BoostPage ads={ownerItems} adsStatus={myAdsStatus} initialAdId={boostAdId} onRetryAds={() => void loadMine()} onBack={() => goToSection('account')} />
       ) : tab === 'account' && user ? (
         <AccountPage
           key={`account:${user.id}`}
           user={user}
-          ads={myAds}
+          ads={ownerItems}
           adsStatus={myAdsStatus}
           phone={phone}
           onPhoneChange={(value) => {
@@ -508,7 +562,7 @@ export function App() {
         />
       ) : tab === 'mine' && user ? (
         <MyPublications
-          ads={myAds.filter((ad) => ad.userId === user.id)}
+          ads={ownerItems.filter((ad) => ad.userId === user.id)}
           status={myAdsStatus}
           onBack={() => goToSection('account')}
           onPublish={startPublishing}
@@ -534,7 +588,7 @@ export function App() {
         ) : displayedAds.length === 0 ? (
           <div className="pg-surface border-dashed px-5 py-10 text-center">
             <p className="text-base font-bold text-ink">
-              {ads.length > 0
+              {currentAds.length > 0
                 ? 'No hay avisos de otras personas en estos resultados.'
                 : hasCatalogCriteria ? 'No encontramos avisos para esta búsqueda.' : 'Todavía no hay avisos disponibles.'}
             </p>
@@ -562,7 +616,7 @@ export function App() {
               >
                 <div className="relative">
                   {ad.mediaUrls[0] ? (
-                    <img src={ad.mediaUrls[0]} alt={ad.title} loading="lazy" className="aspect-video w-full bg-subtle object-cover" />
+                    <img src={mediaUrl(ad.mediaUrls[0])} alt={ad.title} loading="lazy" className="aspect-video w-full bg-subtle object-cover" />
                   ) : (
                     <div className="grid aspect-video w-full place-items-center bg-subtle text-quiet">
                       <Image aria-hidden="true" className="size-6" />
@@ -604,8 +658,8 @@ export function App() {
                     <span>{ad.district} · {ad.category}</span>
                   </p>
                   <div className="mt-auto border-t border-line pt-3">
-                    <p className="text-xs font-semibold text-muted">{ad.type === 'offer' ? 'Precio' : 'Presupuesto'}</p>
-                    <p className="text-lg font-bold tabular-nums text-ink">S/ {ad.pricePen.toFixed(2)}</p>
+                    <p className="text-sm font-semibold text-accent-ink">{remainingTime(ad.expiresAt, now)}</p>
+                    {ad.pricePen > 0 && <p className="text-lg font-bold tabular-nums text-ink">S/ {ad.pricePen.toFixed(2)}</p>}
                     {ad.authorName && <p className="mt-1 flex items-center gap-1.5 wrap-anywhere text-sm text-muted"><UserIcon aria-hidden="true" className="size-4 shrink-0" /> {ad.authorName}</p>}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -659,7 +713,7 @@ export function App() {
           setPhone(contactPhone || loadContactPhone(account.id));
           if (authPurpose === 'sign-in') goToSection('account');
           if (authPurpose === 'publish') setPublishOpen(true);
-          if (authPurpose === 'contact' && pendingContact && pendingContact.userId !== account.id) {
+          if (authPurpose === 'contact' && pendingContact && isPublicAd(pendingContact) && pendingContact.userId !== account.id) {
             setSelectedAd(null);
             setChatAd(pendingContact);
           }
@@ -684,7 +738,7 @@ export function App() {
         key={`detail:${selectedAd?.id ?? 'closed'}`}
         ad={selectedAd}
         currentUser={user}
-        onClose={() => setSelectedAd(null)}
+        onClose={() => { detailRequest.current++; setSelectedAd(null); }}
         onOpenChat={startContact}
         onOpenRelated={openCatalogAd}
         onOpenAdvertiser={(ad) => setAdvertiser({ id: ad.userId, name: ad.authorName ?? 'Anunciante' })}

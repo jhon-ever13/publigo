@@ -1,6 +1,7 @@
 import { SEMANTIC_MATCH_THRESHOLD, type AdCategory, type AdType, type AyacuchoDistrict } from '@anunciaedge/shared';
 import type { Bindings } from '../env.js';
 import { cosineSimilarity, generateEmbedding, generateLocalSemanticVector } from './ai.js';
+import { getSearchEmbedding } from './cache.js';
 import type { AdRow } from '../routes/ads.js';
 
 export interface VectorMatchHit {
@@ -52,11 +53,25 @@ export async function querySemanticAds(
     excludeAdId?: string;
     minScore?: number;
     topK?: number;
+    cacheQueryEmbedding?: boolean;
   },
 ): Promise<VectorMatchHit[]> {
   const topK = options.topK ?? 10;
   const minScore = options.minScore ?? 0.35;
-  const queryVector = await generateEmbedding(env, options.text);
+  const where: string[] = [];
+  const bindings: string[] = [];
+  for (const [field, value] of Object.entries({
+    type: options.targetType, district: options.district, category: options.category,
+  })) {
+    if (value) {
+      where.push(`${field} = ?`);
+      bindings.push(value);
+    }
+  }
+  if (options.excludeAdId) {
+    where.push('id != ?');
+    bindings.push(options.excludeAdId);
+  }
 
   if (env.AD_VECTORS && env.AI_MODE === 'cloudflare') {
     try {
@@ -65,42 +80,37 @@ export async function querySemanticAds(
       if (options.district) filter.district = options.district;
       if (options.category) filter.category = options.category;
 
+      const queryVector = options.cacheQueryEmbedding
+        ? await getSearchEmbedding(env, options.text)
+        : await generateEmbedding(env, options.text);
       const result = await env.AD_VECTORS.query(queryVector, {
-        topK: topK + 2,
+        topK: Math.min(100, topK * 3),
         returnMetadata: 'none',
         filter: Object.keys(filter).length > 0 ? filter : undefined,
       });
 
-      return (result.matches ?? [])
-        .filter((m) => m.id !== options.excludeAdId && m.score >= minScore)
-        .slice(0, topK)
-        .map((m) => ({ id: m.id, score: Number(m.score.toFixed(4)) }));
+      const candidates = result.matches.filter((m) => m.score >= minScore);
+      if (candidates.length) {
+        const ids = candidates.map((m) => m.id);
+        const filters = [...where, `id IN (${ids.map(() => '?').join(',')})`];
+        const available = await env.DB.prepare(`SELECT id FROM public_ads WHERE ${filters.join(' AND ')}`)
+          .bind(...bindings, ...ids).all<{ id: string }>();
+        const visible = new Set(available.results.map((r) => r.id));
+        const hits = candidates.filter((m) => visible.has(m.id)).slice(0, topK);
+        if (hits.length) return hits.map((m) => ({ id: m.id, score: Number(m.score.toFixed(4)) }));
+      }
     } catch {
       // Fallback abajo si Vectorize remoto no está accesible en local
     }
   }
 
   // Fallback local 100% emulable sobre D1 para `wrangler dev` y Vitest (CP-04)
-  const where: string[] = ["status = 'active'"];
-  const bindings: unknown[] = [];
-
-  if (options.targetType) {
-    where.push('type = ?');
-    bindings.push(options.targetType);
-  }
-  if (options.category) {
-    where.push('category = ?');
-    bindings.push(options.category);
-  }
-  if (options.excludeAdId) {
-    where.push('id != ?');
-    bindings.push(options.excludeAdId);
-  }
-
+  const queryVector = generateLocalSemanticVector(options.text);
   const rows = await env.DB.prepare(
     `SELECT id, title, description, category, district, type
-     FROM ads
-     WHERE ${where.join(' AND ')}
+     FROM public_ads
+     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+     ORDER BY created_at DESC, id
      LIMIT 200`,
   )
     .bind(...bindings)

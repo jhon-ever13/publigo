@@ -150,9 +150,10 @@ campaignsRoutes.post('/:id/webhook', async (c) => {
   const campaignId = c.req.param('id');
   const rawBody = await c.req.text();
   const signature = c.req.header('X-Webhook-Signature');
-  const secret = c.env.WEBHOOK_SECRET || DEFAULT_DEV_WEBHOOK_SECRET;
-
-  if (c.env.ENVIRONMENT === 'production' || signature) {
+  const local = c.env.ENVIRONMENT === 'dev' || c.env.ENVIRONMENT === 'test';
+  const secret = c.env.WEBHOOK_SECRET || (local ? DEFAULT_DEV_WEBHOOK_SECRET : undefined);
+  if (!secret) return c.json({ error: 'Webhook sin configurar' }, 503);
+  if (!local || signature) {
     if (!signature || !(await verifyHmacHex(rawBody, signature, secret))) {
       return c.json({ error: 'Firma de webhook inválida' }, 401);
     }
@@ -177,6 +178,9 @@ campaignsRoutes.post('/:id/webhook', async (c) => {
   if (!campaign) {
     return c.json({ error: 'Campaña no encontrada' }, 404);
   }
+  if (Math.round(campaign.amount_pen * 100) !== Math.round(parsed.data.amountPen * 100)) {
+    return c.json({ error: 'El importe no corresponde a la campaña.' }, 400);
+  }
 
   // Idempotencia: si ya fue procesada como pagada, responder 200 sin duplicar
   if (campaign.payment_status === 'paid') {
@@ -198,7 +202,7 @@ campaignsRoutes.post('/:id/webhook', async (c) => {
     }
   }
 
-  // Garantizar consistencia inmediata en D1 + invalidación de KV
+  // Reflejar el resultado inmediatamente en D1.
   if (parsed.data.status === 'paid') {
     await activateCampaignInD1(c.env, {
       campaignId: campaign.id,

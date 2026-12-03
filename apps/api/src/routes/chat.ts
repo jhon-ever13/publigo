@@ -12,9 +12,9 @@ chatRoutes.get('/chat/:adId/ws', requireAuth, async (c) => {
   const adId = c.req.param('adId');
   const user = c.get('user')!;
 
-  const ad = await c.env.DB.prepare('SELECT id, district, status FROM ads WHERE id = ?')
+  const ad = await c.env.DB.prepare('SELECT id, district FROM public_ads WHERE id = ?')
     .bind(adId)
-    .first<{ id: string; district: string; status: string }>();
+    .first<{ id: string; district: string }>();
 
   if (!ad) {
     return c.json({ error: 'Anuncio no encontrado para abrir chat' }, 404);
@@ -38,6 +38,13 @@ chatRoutes.get('/chat/:adId/ws', requireAuth, async (c) => {
  */
 chatRoutes.get('/chat/:adId/history', requireAuth, async (c) => {
   const adId = c.req.param('adId');
+  const user = c.get('user')!;
+  const allowed = await c.env.DB.prepare(
+    `SELECT 1 FROM ads a WHERE a.id = ? AND
+       (a.user_id = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM public_ads p WHERE p.id = a.id))`,
+  ).bind(adId, user.id, user.role).first();
+  if (!allowed) return c.json({ error: 'Anuncio no disponible' }, 404);
+  c.header('Cache-Control', 'private, no-store');
   const roomId = c.env.CHAT_ROOM.idFromName(`ad:${adId}`);
   const stub = c.env.CHAT_ROOM.get(roomId);
   return stub.fetch('https://chat-room.internal/history');

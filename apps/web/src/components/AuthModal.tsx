@@ -181,7 +181,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
                 </select>
               </div>
               <div>
-                <PhoneField value={phone} onChange={setPhone} required />
+                <PhoneField value={phone} onChange={setPhone} />
                 <p className="mt-1 text-xs text-muted">Se guarda en este navegador para tus próximos avisos. Tú eliges cuándo compartirlo.</p>
               </div>
             </>

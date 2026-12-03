@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { MarketOrder } from '@anunciaedge/shared';
 import type { AppEnv } from '../env.js';
 import { requireAuth } from '../middleware/auth.js';
-import { invalidateCatalogCache } from '../services/cache.js';
 
 export const orderRoutes = new Hono<AppEnv>();
 orderRoutes.use('*', requireAuth);
@@ -39,9 +38,9 @@ orderRoutes.post('/', async (c) => {
   const buyer = c.get('user')!.id;
   const created = await c.env.DB.prepare(
     `INSERT INTO market_orders(id, ad_id, buyer_id, kind, method, details, amount_pen)
-     SELECT ?, id, ?, ?, ?, ?, price_pen FROM ads
-     WHERE id=? AND user_id<>? AND type='offer' AND status='active'
-       AND NOT EXISTS (SELECT 1 FROM market_orders WHERE ad_id=ads.id AND status='accepted')
+     SELECT ?, id, ?, ?, ?, ?, price_pen FROM public_ads a
+     WHERE id=? AND user_id<>? AND type='offer'
+       AND NOT EXISTS (SELECT 1 FROM market_orders WHERE ad_id=a.id AND status='accepted')
      ON CONFLICT DO NOTHING RETURNING id`
   ).bind(crypto.randomUUID(), buyer, body.kind, body.method, body.details.trim(), body.adId, buyer).first();
   if (!created) return c.json({ error: 'El aviso está ocupado, ya no está disponible o ya tienes un pedido abierto. Consulta Mis pedidos.' }, 409);
@@ -59,7 +58,6 @@ orderRoutes.post('/close/:adId', async (c) => {
      AND NOT EXISTS (SELECT 1 FROM market_orders WHERE ad_id=ads.id AND status='accepted') RETURNING id`
   ).bind(Number(body.sold), adId, c.get('user')!.id, Number(body.sold)).first();
   if (!changed) return c.json({ error: 'No se pudo cerrar el aviso. Si tienes un pedido aceptado, finalízalo primero.' }, 409);
-  await invalidateCatalogCache(c.env, adId);
   return c.json({ ok: true });
 });
 
@@ -83,13 +81,12 @@ orderRoutes.patch('/:id', async (c) => {
   const userId = c.get('user')!.id;
   const owner = next === 'cancelled' ? 'buyer_id=?' : 'ad_id IN (SELECT id FROM ads WHERE user_id=?)';
   const previous = next === 'completed' ? "status='accepted'" : "status IN ('pending','unpaid')";
-  const availability = next === 'accepted' ? `AND ad_id IN (SELECT id FROM ads WHERE status='active')
+  const availability = next === 'accepted' ? `AND ad_id IN (SELECT id FROM public_ads WHERE id=market_orders.ad_id)
      AND NOT EXISTS (SELECT 1 FROM market_orders other WHERE other.ad_id=market_orders.ad_id AND other.status='accepted')` : '';
   const changed = await c.env.DB.prepare(
     `UPDATE market_orders SET status=?, updated_at=CURRENT_TIMESTAMP
-     WHERE id=? AND ${owner} AND ${previous} ${availability} RETURNING ad_id,kind`
-  ).bind(next, c.req.param('id'), userId).first<{ ad_id: string; kind: string }>();
+     WHERE id=? AND ${owner} AND ${previous} ${availability} RETURNING id`
+  ).bind(next, c.req.param('id'), userId).first();
   if (!changed) return c.json({ error: 'Esta acción ya no está disponible para tu cuenta o el pedido cambió.' }, 409);
-  if (next === 'completed' && changed.kind === 'purchase') await invalidateCatalogCache(c.env, changed.ad_id);
   return c.json({ ok: true });
 });

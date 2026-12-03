@@ -1,11 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, BarChart3, CircleAlert, Pencil, Plus } from 'lucide-react';
 import { AD_CATEGORIES, AYACUCHO_DISTRICTS, updateAdSchema, type AdDTO } from '@anunciaedge/shared';
-import { api } from '../lib/api.js';
+import { api, type PublicationEvent } from '../lib/api.js';
 import { publicAdContact, withPublicWhatsApp } from '../lib/marketplace.js';
+import { formatPeruTime, remainingTime, serverNow } from '../lib/publicationTime.js';
+import { AdImage } from './AdImage.js';
 
 const statusLabels: Record<AdDTO['status'], string> = {
   active: 'Activo',
+  scheduled: 'Programado',
   pending: 'En revisión',
   paused: 'Pausado',
   rejected: 'Rechazado',
@@ -14,11 +17,42 @@ const statusLabels: Record<AdDTO['status'], string> = {
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-50';
 const statusTones: Record<AdDTO['status'], string> = {
   active: 'bg-success-soft text-success-ink',
+  scheduled: 'bg-match-soft text-match-ink',
   pending: 'bg-accent-soft text-accent-ink',
   paused: 'bg-subtle text-muted',
   rejected: 'bg-danger-soft text-danger-ink',
   expired: 'bg-subtle text-muted',
 };
+
+const eventLabels: Record<string, string> = {
+  created: 'Aviso creado', migrated: 'Vigencia inicial asignada', approved: 'Moderación aprobada',
+  rejected: 'Moderación rechazada', scheduled: 'Inicio programado', activated: 'Aviso activado',
+  paused: 'Aviso pausado', expired: 'Vigencia finalizada', renewed: 'Vigencia renovada',
+  closed: 'Cerrado por el anunciante', sold: 'Marcado como vendido', edited: 'Contenido actualizado',
+};
+
+function PublicationHistory({ ad }: { ad: AdDTO }) {
+  const [items, setItems] = useState<PublicationEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true;
+    setItems(null);
+    setFailed(false);
+    void api.adHistory(ad.id).then(({ data }) => {
+      if (current) setItems(data.items);
+    }).catch(() => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [ad.id, ad.updatedAt, ad.status, ad.expiresAt]);
+
+  return <div className="mt-3 rounded-xl bg-canvas p-3 text-sm text-muted">
+    {failed ? <p role="alert">No se pudo cargar el historial.</p> : !items ? <p role="status">Cargando historial…</p> :
+      items.length ? <ol className="space-y-2">{items.map((item) =>
+        <li key={item.id}><strong>{eventLabels[item.eventType] ?? statusLabels[item.status]}</strong>
+          <span> · {formatPeruTime(item.createdAt)} (Perú)</span>
+          {item.eventType === 'renewed' && <p>{item.previousExpiresAt && 'Fin anterior · ' + formatPeruTime(item.previousExpiresAt) + '. '}Nuevo fin · {formatPeruTime(item.expiresAt)}</p>}
+        </li>)}</ol> : <p>Aún no hay eventos registrados.</p>}
+  </div>;
+}
 
 function rejectionReason(ad: AdDTO) {
   return 'rejectionReason' in ad && typeof ad.rejectionReason === 'string' ? ad.rejectionReason.trim() : '';
@@ -39,6 +73,7 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean } | null>(null);
   const normalizedQuery = query.trim().toLocaleLowerCase('es-PE');
   const visibleAds = ads.filter((ad) =>
@@ -52,14 +87,25 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
     try {
       const { data } = await api.updateAd(ad.id, changes);
       if (!data.ad) throw new Error('La publicación ya no está disponible.');
-      if (changes.status && data.ad.status !== changes.status) {
-        throw new Error('El estado del aviso cambió. Actualiza tus publicaciones e inténtalo de nuevo.');
-      }
       onUpdated(data.ad);
       setEditing(null);
-      setFeedback({ id: ad.id, message });
+      setFeedback({ id: ad.id, message: message + ' Estado: ' + statusLabels[data.ad.status] + '.' });
     } catch (err) {
       setFeedback({ id: ad.id, error: true, message: err instanceof Error ? err.message : 'No se pudo actualizar el aviso.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function renew(ad: AdDTO) {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const { data } = await api.renewAd(ad, 30);
+      onUpdated(data.ad);
+      setFeedback({ id: ad.id, message: 'Vigencia renovada hasta ' + formatPeruTime(data.ad.expiresAt) + ' (Perú).' });
+    } catch (err) {
+      setFeedback({ id: ad.id, error: true, message: err instanceof Error ? err.message : 'No se pudo renovar el aviso.' });
     } finally {
       setBusy(false);
     }
@@ -93,7 +139,7 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
       setFeedback({ id: ad.id, error: true, message: 'Revisa el título, la descripción y el monto ingresados.' });
       return;
     }
-    void update(ad, parsed.data, ad.status === 'rejected' ? 'Cambios guardados. El aviso sigue rechazado.' : 'Cambios guardados.');
+    void update(ad, parsed.data, 'Cambios guardados.');
   }
 
   return (
@@ -133,14 +179,16 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
           {visibleAds.map((ad) => (
             <article key={ad.id} className="pg-surface p-4 sm:p-5">
               <div className="flex items-start gap-3 sm:gap-4">
-                {ad.mediaUrls[0] && <img src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />}
+                {ad.mediaUrls[0] && <AdImage authenticated src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />}
                 <div className="min-w-0">
                   <p className="flex flex-wrap gap-2 text-xs font-bold text-muted">
                     <span className={ad.type === 'offer' ? 'text-accent-ink' : 'text-success-ink'}>{ad.type === 'offer' ? 'Oferta' : 'Solicitud'}</span>
                     <span className={`rounded-full px-2 ${statusTones[ad.status]}`}>{ad.sold ? 'Vendido' : ad.closedByOwner ? (ad.type === 'need' ? 'Solicitud resuelta' : 'Oferta cerrada') : statusLabels[ad.status]}</span>
                   </p>
                   <h3 className="mt-1 wrap-anywhere text-lg font-extrabold text-ink">{ad.title}</h3>
-                  <p className="mt-1 text-sm text-muted">{ad.district} · S/ {ad.pricePen.toFixed(2)}</p>
+                  <p className="mt-1 text-sm text-muted">{ad.district}{ad.pricePen > 0 && ' · S/ ' + ad.pricePen.toFixed(2)}</p>
+                  <p className="mt-1 text-sm text-muted">Del {formatPeruTime(ad.startsAt)} al {formatPeruTime(ad.expiresAt)} (Perú)</p>
+                  {ad.status === 'active' && <p className="text-sm font-semibold text-accent-ink">{remainingTime(ad.expiresAt, serverNow())}</p>}
                 </div>
               </div>
               {ad.status === 'rejected' && (
@@ -153,14 +201,18 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
                 </div>
               )}
               <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" disabled={busy} onClick={() => { setEditing(ad.id); setFeedback(null); }} className={action}><Pencil aria-hidden="true" className="size-4" /> Editar</button>
-                {(ad.status === 'active' || ad.status === 'paused') && (
+                {ad.status !== 'expired' && !ad.closedByOwner && <button type="button" disabled={busy} onClick={() => { setEditing(ad.id); setFeedback(null); }} className={action}><Pencil aria-hidden="true" className="size-4" /> Editar</button>}
+                {['active', 'scheduled', 'pending', 'paused'].includes(ad.status) && (
                   <button type="button" disabled={busy} className={action} onClick={() => void update(
                     ad,
-                    { status: ad.status === 'active' ? 'paused' : 'active' },
-                    ad.status === 'active' ? 'Publicación pausada.' : 'Publicación reactivada.',
-                  )}>{ad.status === 'active' ? 'Pausar' : 'Reactivar'}</button>
+                    { status: ad.status === 'paused' ? 'active' : 'paused' },
+                    ad.status === 'paused' ? 'Publicación reanudada.' : 'Publicación pausada.',
+                  )}>{ad.status === 'paused' ? 'Reactivar' : 'Pausar'}</button>
                 )}
+                {ad.status === 'expired' && ad.moderationStatus === 'approved' && !ad.closedByOwner && (
+                  <button type="button" disabled={busy} className={action} onClick={() => void renew(ad)}>Renovar por 30 días</button>
+                )}
+                <button type="button" className={action} aria-expanded={history === ad.id} onClick={() => setHistory(history === ad.id ? null : ad.id)}>Historial</button>
                 {(ad.status === 'active' || ad.status === 'paused') && <>
                   {ad.type === 'offer' && <button type="button" disabled={busy} className={action} onClick={() => void closeListing(ad, true)}>Marcar vendido</button>}
                   <button type="button" disabled={busy} className={action} onClick={() => void closeListing(ad, false)}>{ad.type === 'need' ? 'Ya no lo necesito' : 'Cerrar oferta'}</button>
@@ -168,7 +220,8 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
                 <button type="button" onClick={() => onStats(ad)} className={action}><BarChart3 aria-hidden="true" className="size-4" /> Estadísticas</button>
                 <button type="button" disabled className={action} aria-describedby="delete-availability">Eliminar</button>
               </div>
-              {editing === ad.id && (
+              {history === ad.id && <PublicationHistory ad={ad} />}
+              {editing === ad.id && ad.status !== 'expired' && !ad.closedByOwner && (
                 <form onSubmit={(event) => save(event, ad)} className="mt-4 grid gap-3 rounded-2xl bg-canvas p-3 sm:grid-cols-2 sm:p-4">
                   <label className="text-sm font-semibold text-ink sm:col-span-2">Título
                     <input name="title" defaultValue={ad.title} autoFocus required minLength={5} maxLength={120} className="pg-field mt-1" />

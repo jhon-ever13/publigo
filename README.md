@@ -1,6 +1,6 @@
-# AnunciaEdge — Plataforma de Publicidad Bidireccional e Inteligente (100% Cloudflare)
+# PubliGo · Avisos locales con vigencia programada
 
-Plataforma PWA móvil-first de publicidad bidireccional (**Ofrezco** / **Necesito**) con emparejamiento semántico por IA, chat privado en tiempo real y analítica hiperlocal para **Ayacucho, Perú** (*Huamanga, San Juan Bautista, Carmen Alto, Jesús Nazareno y Andrés Avelino Cáceres*).
+PubliGo permite publicar y encontrar avisos por categoría y distrito en Ayacucho, Perú. Cada aviso tiene un inicio y un fin. La API comprueba su aprobación y vigencia en cada consulta pública. Los paquetes conservan el nombre técnico AnunciaEdge. [Diagnóstico, avances y plan para el equipo](07_publigo_diagnostico_y_plan.md)
 
 ## Arquitectura 100% Cloudflare Developer Platform
 
@@ -9,7 +9,8 @@ Plataforma PWA móvil-first de publicidad bidireccional (**Ofrezco** / **Necesit
 | Frontend PWA | **Cloudflare Pages** | `apps/web` (React 19 + Vite + Tailwind + `vite-plugin-pwa`, compresión WebP en cliente) |
 | API Gateway | **Cloudflare Workers** (Hono) | `apps/api/src/index.ts` |
 | Base de Datos Relacional | **Cloudflare D1** (SQLite fuerte) | `apps/api/migrations/0001_initial.sql` (`users`, `ads`, `campaigns`, `ad_matches`, `moderation_logs`) |
-| Caché de Lectura | **Workers KV** (`CATALOG_KV`) | `apps/api/src/services/cache.ts` (cache-aside versionado con TTL; cero escrituras financieras/contadores) |
+| Vigencia de avisos | **D1 + Cron Trigger** | `apps/api/migrations/0004_ad_lifecycle.sql` y `apps/api/src/services/adLifecycle.ts` |
+| Caché de búsqueda | **Workers KV** (`CATALOG_KV`) | `apps/api/src/services/cache.ts` reutiliza embeddings de consulta. D1 determina qué resultados están disponibles. |
 | Multimedia Zero-Egress | **Cloudflare R2** (`MEDIA_BUCKET`) | `apps/api/src/routes/ads.ts` (`POST /api/ads`, `GET /api/media/*`) |
 | Chat y Alertas en Vivo | **Durable Objects + SQLite** | `AdChatRoom` y `UserAlertHub` con **WebSocket Hibernation API** |
 | Procesamiento Asíncrono | **Cloudflare Queues** | `apps/api/src/queues/adModerationConsumer.ts` (`ad-events` + DLQ) |
@@ -29,7 +30,7 @@ npm install
 # 2. Copiar secretos locales de desarrollo
 copy apps\api\.dev.vars.example apps\api\.dev.vars
 
-# 3. Aplicar migraciones D1 y cargar datos semilla de Ayacucho en local
+# 3. Aplicar migraciones D1 y cargar los datos de demostración en local
 npm run db:migrate:local
 npm run db:seed:local
 

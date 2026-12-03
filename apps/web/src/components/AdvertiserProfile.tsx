@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { MessageSquare, UserRound, X } from 'lucide-react';
 import type { AdDTO } from '@anunciaedge/shared';
 import { collectAds } from '../lib/marketplace.js';
+import { mediaUrl } from '../lib/api.js';
+import { isPublicAd } from '../lib/publicationTime.js';
 
 export function AdvertiserProfile({ author, onClose, onOpenAd }: {
   author: { id: string; name: string };
@@ -22,6 +24,7 @@ export function AdvertiserProfile({ author, onClose, onOpenAd }: {
     return () => { current = false; };
   }, [author.id, attempt]);
 
+  const visibleAds = ads?.filter((ad) => isPublicAd(ad));
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
       <section role="dialog" aria-modal="true" aria-labelledby="advertiser-name" onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}
@@ -39,19 +42,19 @@ export function AdvertiserProfile({ author, onClose, onOpenAd }: {
         <h3 className="mt-5 font-bold text-ink">Publicaciones activas</h3>
         {failed ? (
           <p role="alert" className="mt-2 text-sm text-danger-ink">No se pudieron cargar los avisos. <button type="button" onClick={() => setAttempt((value) => value + 1)} className="font-bold underline">Reintentar</button></p>
-        ) : !ads ? (
+        ) : !visibleAds ? (
           <p role="status" className="mt-2 text-sm text-muted">Cargando publicaciones…</p>
-        ) : ads.length === 0 ? (
+        ) : visibleAds.length === 0 ? (
           <p className="mt-2 text-sm text-muted">Este perfil no tiene avisos activos.</p>
         ) : (
           <ul className="mt-2 divide-y divide-line">
-            {ads.map((ad) => (
+            {visibleAds.map((ad) => (
               <li key={ad.id}>
                 <button type="button" onClick={() => onOpenAd(ad)} className="flex w-full gap-3 rounded-lg px-2 py-3 text-left hover:bg-subtle">
-                  {ad.mediaUrls[0] && <img src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-12 shrink-0 rounded-md object-cover" />}
+                  {ad.mediaUrls[0] && <img src={mediaUrl(ad.mediaUrls[0])} alt="" loading="lazy" className="size-12 shrink-0 rounded-md object-cover" />}
                   <span className="min-w-0">
                     <span className="block wrap-anywhere text-sm font-bold text-ink">{ad.title}</span>
-                    <span className="block text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Solicitud'} · {ad.district} · S/ {ad.pricePen.toFixed(2)}</span>
+                    <span className="block text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Solicitud'} · {ad.district}{ad.pricePen > 0 && ' · S/ ' + ad.pricePen.toFixed(2)}</span>
                   </span>
                 </button>
               </li>

@@ -38,14 +38,28 @@ export const loginSchema = z.object({
   turnstileToken: z.string().optional(),
 });
 
+const instantSchema = z.string().datetime({ offset: true, message: 'Incluye la fecha, hora y zona horaria.' })
+  .refine((v) => Number.isFinite(Date.parse(v)), 'Fecha inválida');
+const durationDaysSchema = z.coerce.number().int().positive();
+
+export const renewAdSchema = z.object({
+  expectedExpiresAt: instantSchema,
+  durationDays: durationDaysSchema,
+});
+
 export const createAdSchema = z.object({
   type: z.enum(AD_TYPES),
   title: z.string().trim().min(5, 'El título debe tener al menos 5 caracteres').max(120),
   description: z.string().trim().min(15, 'La descripción debe tener al menos 15 caracteres').max(2000),
   category: z.enum(AD_CATEGORIES),
   district: districtSchema,
-  pricePen: z.coerce.number().min(0, 'El precio no puede ser negativo').max(1_000_000),
+  pricePen: z.coerce.number().min(0, 'El precio no puede ser negativo').max(1_000_000).default(0),
+  startsAt: instantSchema.optional(),
+  expiresAt: instantSchema.optional(),
+  durationDays: durationDaysSchema.optional(),
   turnstileToken: z.string().optional(),
+}).refine((v) => !(v.expiresAt && v.durationDays !== undefined), {
+  message: 'Elige una fecha de fin o una duración.', path: ['expiresAt'],
 });
 
 export const updateAdSchema = z.object({
@@ -60,10 +74,7 @@ export const updateAdSchema = z.object({
 export const listAdsQuerySchema = z.object({
   type: z.enum(AD_TYPES).optional(),
   category: z.enum(AD_CATEGORIES).optional(),
-  district: z
-    .string()
-    .optional()
-    .transform((v) => (v ? normalizeDistrict(v) ?? undefined : undefined)),
+  district: districtSchema.optional(),
   featured: z
     .enum(['true', 'false', '1', '0'])
     .optional()
@@ -76,10 +87,7 @@ export const listAdsQuerySchema = z.object({
 export const semanticSearchQuerySchema = z.object({
   q: z.string().trim().min(2, 'Consulta demasiado corta').max(300),
   type: z.enum(AD_TYPES).optional(),
-  district: z
-    .string()
-    .optional()
-    .transform((v) => (v ? normalizeDistrict(v) ?? undefined : undefined)),
+  district: districtSchema.optional(),
   category: z.enum(AD_CATEGORIES).optional(),
   limit: z.coerce.number().int().min(1).max(20).default(10),
 });
@@ -111,6 +119,7 @@ export const analyticsEventSchema = z.object({
 });
 
 export const moderationReviewSchema = z.object({
+  revision: z.number().int().positive(),
   decision: z.enum(['approve', 'reject']),
   reason: z.string().trim().min(3).max(500).optional(),
 });

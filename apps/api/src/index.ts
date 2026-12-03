@@ -12,6 +12,7 @@ import { analyticsRoutes } from './routes/analytics.js';
 import { adminRoutes } from './routes/admin.js';
 import { orderRoutes } from './routes/orders.js';
 import { handleAdEventsBatch } from './queues/adModerationConsumer.js';
+import { runAdLifecycle } from './services/adLifecycle.js';
 
 export { AdChatRoom } from './durable/AdChatRoom.js';
 export { UserAlertHub } from './durable/UserAlertHub.js';
@@ -26,6 +27,7 @@ app.use('*', async (c, next) => {
   c.header('X-Request-Id', requestId);
   const started = Date.now();
   await next();
+  c.header('X-Server-Time', new Date().toISOString());
   const durationMs = Date.now() - started;
   if (c.env.ENVIRONMENT !== 'test') {
     console.log(
@@ -48,7 +50,7 @@ app.use('/api/*', async (c, next) => {
     origin: origin === '*' ? '*' : [origin, 'http://localhost:5173', 'http://127.0.0.1:5173'],
     allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Webhook-Signature', 'Cf-Access-Jwt-Assertion'],
-    exposeHeaders: ['X-Cache', 'X-RateLimit-Remaining', 'X-Request-Id'],
+    exposeHeaders: ['X-Cache', 'X-RateLimit-Remaining', 'X-Request-Id', 'X-Server-Time'],
     maxAge: 86400,
   });
   return middleware(c, next);
@@ -100,6 +102,9 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
+  async scheduled(_controller: ScheduledController, env: Bindings): Promise<void> {
+    await runAdLifecycle(env);
+  },
   async queue(batch: MessageBatch<AdQueueEvent>, env: Bindings): Promise<void> {
     await handleAdEventsBatch(batch, env);
   },

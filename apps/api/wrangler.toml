@@ -6,6 +6,9 @@ compatibility_flags = ["nodejs_compat"]
 [observability]
 enabled = true
 
+[triggers]
+crons = ["* * * * *"]
+
 [vars]
 ENVIRONMENT = "dev"
 CORS_ORIGIN = "http://localhost:5173"
@@ -73,6 +76,9 @@ dataset = "anunciaedge_metrics"
 [env.staging]
 name = "anunciaedge-api-staging"
 
+[env.staging.triggers]
+crons = ["* * * * *"]
+
 [env.staging.vars]
 ENVIRONMENT = "staging"
 CORS_ORIGIN = "https://staging.anunciaedge.pages.dev"
@@ -131,6 +137,9 @@ dataset = "anunciaedge_metrics_staging"
 # ---------------------------------------------------------
 [env.production]
 name = "anunciaedge-api-prod"
+
+[env.production.triggers]
+crons = ["* * * * *"]
 
 [env.production.vars]
 ENVIRONMENT = "production"

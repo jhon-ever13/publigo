@@ -30,6 +30,7 @@ const sections = [
 
 const statusLabels: Record<AdDTO['status'], string> = {
   active: 'Activos',
+  scheduled: 'Programados',
   pending: 'En revisión',
   paused: 'Pausados',
   rejected: 'Rechazados',
@@ -236,7 +237,7 @@ export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerP
     setSaving(true);
     setReviewError('');
     try {
-      await api.adminReview(review.log.adId, review.decision, comment || undefined);
+      await api.adminReview(review.log.adId, review.decision, review.log.revision, comment || undefined);
       setNotice(review.decision === 'approve' ? 'Aviso aprobado.' : 'Aviso rechazado.');
       setReview(null);
       onReviewed();

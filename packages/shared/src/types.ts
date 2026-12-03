@@ -20,6 +20,10 @@ export interface AdDTO {
   district: AyacuchoDistrict;
   pricePen: number;
   status: AdStatus;
+  startsAt: string;
+  expiresAt: string;
+  moderationStatus: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
   isFeatured: boolean;
   mediaKeys: string[];
   mediaUrls: string[];
@@ -78,6 +82,7 @@ export interface AdAnalyticsDTO {
 }
 
 export interface ModerationLogDTO {
+  revision: number;
   id: string;
   adId: string;
   adTitle?: string;
@@ -114,6 +119,7 @@ export interface MatchAlertDTO {
 
 export interface AdQueueEvent {
   adId: string;
+  revision?: number;
   userId: string;
   type: AdType;
   title: string;

@@ -115,20 +115,23 @@ export async function moderateAdContent(
             reason?: string;
             confidence?: number;
           };
-          const approved = Boolean(parsed.approved);
+            if (typeof parsed.approved !== 'boolean') throw new Error('Veredicto inválido');
+            const approved = parsed.approved;
           return {
             approved,
             verdict: approved ? 'approved' : 'rejected',
-            reason: parsed.reason ?? (approved ? 'Aprobado por Workers AI' : 'Rechazado por Workers AI'),
-            confidence: Number(parsed.confidence ?? 0.88),
+              reason: typeof parsed.reason === 'string' ? parsed.reason : (approved ? 'Aprobado por Workers AI' : 'Rechazado por Workers AI'),
+              confidence: typeof parsed.confidence === 'number' && Number.isFinite(parsed.confidence)
+                ? Math.max(0, Math.min(1, parsed.confidence)) : 0.88,
           };
         }
       }
     } catch {
-      // Fallback limpio si el modelo remoto no responde en desarrollo
+      // En modo remoto la cola volverá a intentar la revisión.
     }
   }
 
+  if (env.AI_MODE === 'cloudflare') throw new Error('Moderación remota pendiente de reintento.');
   return {
     approved: true,
     verdict: 'approved',

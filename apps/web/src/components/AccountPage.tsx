@@ -6,9 +6,10 @@ import {
 import { AYACUCHO_DISTRICTS, type AdDTO, type UserDTO } from '@anunciaedge/shared';
 import { PhoneField } from './PhoneField.js';
 import { supportWhatsApp } from '../lib/marketplace.js';
+import { utcInstant } from '../lib/publicationTime.js';
 
 const accountLabels = { client: 'Cuenta personal', mype: 'Cuenta MYPE', admin: 'Administración' };
-const localDate = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' });
+const localDate = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', month: 'long', year: 'numeric' });
 const fieldClass = 'pg-field mt-1.5';
 
 interface AccountPageProps {
@@ -39,7 +40,7 @@ export function AccountPage({
 
   const initials = user.name.trim().split(/\s+/u).slice(0, 2)
     .map((part) => Array.from(part)[0] ?? '').join('').toLocaleUpperCase('es-PE');
-  const createdAt = new Date(user.createdAt.replace(' ', 'T'));
+  const createdAt = new Date(utcInstant(user.createdAt));
   const metrics = [
     { label: 'Publicaciones', value: ads.length, icon: LayoutList, color: 'bg-subtle text-muted' },
     { label: 'Activos', value: ads.filter((ad) => ad.status === 'active').length, icon: CircleCheck, color: 'bg-success-soft text-success-ink' },

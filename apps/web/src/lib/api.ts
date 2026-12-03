@@ -11,8 +11,12 @@ import type {
   ModerationLogDTO,
   UserDTO,
 } from '@anunciaedge/shared';
+import { synchronizeClock } from './publicationTime.js';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
+export function mediaUrl(path: string) {
+  return API_BASE.replace(/\/$/, '') + path;
+}
 const TOKEN_STORAGE_KEY = 'anunciaedge_jwt';
 export const SESSION_EXPIRED_EVENT = 'publigo:session-expired';
 let sessionToken: string | null = null;
@@ -47,6 +51,16 @@ export interface ApiResult<T> {
 export type AdminAccount = UserDTO & { status: 'active' | 'suspended' };
 export type AccountAction = 'suspend' | 'reactivate' | 'delete' | 'recover';
 
+export interface PublicationEvent {
+  id: number;
+  eventType: string;
+  status: AdDTO['status'];
+  createdAt: string;
+  startsAt: string;
+  expiresAt: string;
+  previousExpiresAt: string | null;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
   const token = getStoredToken();
   const headers = new Headers(init.headers);
@@ -57,7 +71,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResu
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const res = await fetch(`${API_BASE}${path}`, { cache: 'no-store', ...init, headers });
+  synchronizeClock(res.headers.get('X-Server-Time'));
   const text = await res.text();
   let json: Record<string, unknown> = {};
   if (text) {
@@ -104,6 +119,21 @@ export function buildWsUrl(path: string): string {
 }
 
 export const api = {
+  async privateImage(path: string, signal: AbortSignal) {
+    const token = getStoredToken();
+    if (!token || !path.startsWith('/api/media/')) throw new Error('Imagen privada no disponible.');
+    const response = await fetch(mediaUrl(path), { signal, cache: 'no-store', headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error('Imagen privada no disponible.');
+    return response.blob();
+  },
+  renewAd(ad: AdDTO, durationDays: number) {
+    return request<{ ad: AdDTO }>(`/api/ads/${encodeURIComponent(ad.id)}/renew`, {
+      method: 'POST', body: JSON.stringify({ expectedExpiresAt: ad.expiresAt, durationDays }),
+    });
+  },
+  adHistory(id: string) {
+    return request<{ items: PublicationEvent[] }>(`/api/ads/${encodeURIComponent(id)}/history`);
+  },
   orders() {
     return request<{ items: MarketOrder[] }>('/api/orders');
   },
@@ -310,12 +340,12 @@ export const api = {
     return request<{ logs: ModerationLogDTO[] }>('/api/admin/moderation');
   },
 
-  adminReview(adId: string, decision: 'approve' | 'reject', reason?: string) {
+  adminReview(adId: string, decision: 'approve' | 'reject', revision: number, reason?: string) {
     return request<{ adId: string; status: string }>(
       `/api/admin/moderation/${encodeURIComponent(adId)}`,
       {
         method: 'POST',
-        body: JSON.stringify({ decision, reason }),
+        body: JSON.stringify({ decision, revision, reason }),
       },
     );
   },

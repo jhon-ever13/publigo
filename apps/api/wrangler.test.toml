@@ -3,6 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2025-03-01"
 compatibility_flags = ["nodejs_compat"]
 
+[triggers]
+crons = ["* * * * *"]
+
 [vars]
 ENVIRONMENT = "test"
 CORS_ORIGIN = "http://localhost:5173"

@@ -22,7 +22,10 @@ export async function verifyTurnstileToken(
 
   const cleanToken = token.trim();
   const isLocalEnv = env.ENVIRONMENT === 'dev' || env.ENVIRONMENT === 'test';
-  const secretKey = env.TURNSTILE_SECRET_KEY || TURNSTILE_TEST_SECRET_KEY;
+  const secretKey = env.TURNSTILE_SECRET_KEY || (isLocalEnv ? TURNSTILE_TEST_SECRET_KEY : undefined);
+  if (!secretKey || (!isLocalEnv && secretKey === TURNSTILE_TEST_SECRET_KEY)) {
+    return { success: false, errorCodes: ['missing-production-secret'] };
+  }
 
   if (isLocalEnv) {
     if (

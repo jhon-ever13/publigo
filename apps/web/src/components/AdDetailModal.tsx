@@ -11,6 +11,8 @@ import { publicAdContact } from '../lib/marketplace.js';
 import { WhatsAppContact } from './WhatsAppContact.js';
 import { ReportAd } from './ReportAd.js';
 import { RequestOrder } from './MarketOrders.js';
+import { formatPeruTime, isPublicAd, remainingTime, serverNow } from '../lib/publicationTime.js';
+import { AdImage } from './AdImage.js';
 
 interface AdDetailModalProps {
   ad: AdDTO | null;
@@ -63,9 +65,19 @@ export function AdDetailModal({
   }, [ad, currentUser]);
 
   if (!ad) return null;
+  const now = serverNow();
+  const visible = isPublicAd(ad, now);
+  if (!isOwner && !visible) return (
+    <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4">
+      <section role="dialog" aria-modal="true" aria-label="Aviso retirado" className="pg-surface space-y-4 p-5">
+        <p>Este aviso ya no está disponible.</p>
+        <button type="button" onClick={onClose} className="pg-primary">Cerrar</button>
+      </section>
+    </div>
+  );
   const related = matches.flatMap((match) => {
     const candidate = match.matchedAd;
-    return candidate && candidate.type !== ad.type && candidate.userId !== currentUser?.id
+    return candidate && isPublicAd(candidate, now) && candidate.type !== ad.type && candidate.userId !== currentUser?.id
       ? [{ match, candidate }]
       : [];
   });
@@ -96,6 +108,8 @@ export function AdDetailModal({
               </span>
             </div>
             <h2 className="wrap-anywhere text-2xl font-extrabold tracking-tight text-ink">{ad.title}</h2>
+            <p className="mt-2 text-sm text-muted">Fin del aviso · {formatPeruTime(ad.expiresAt)} (Perú)</p>
+            {visible && <p className="text-sm font-semibold text-accent-ink">{remainingTime(ad.expiresAt, now)}</p>}
           </div>
 
           <button
@@ -143,7 +157,7 @@ export function AdDetailModal({
         {ad.mediaUrls.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {Array.from(new Set(ad.mediaUrls)).map((url) => (
-              <img
+              <AdImage authenticated={isOwner}
                 key={url}
                 src={url}
                 alt={ad.title}
@@ -160,10 +174,10 @@ export function AdDetailModal({
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-canvas p-4">
           <div>
-            <p className="text-xs text-quiet">
+            {ad.pricePen > 0 && <><p className="text-xs text-quiet">
               {ad.type === 'offer' ? 'Precio referencial' : 'Presupuesto estimado'}
             </p>
-            <p className="text-2xl font-extrabold text-ink">S/ {ad.pricePen.toFixed(2)}</p>
+            <p className="text-2xl font-extrabold text-ink">S/ {ad.pricePen.toFixed(2)}</p></>}
             {ad.authorName && (
               <button type="button" onClick={() => onOpenAdvertiser(ad)} className="min-h-10 text-left text-sm font-semibold text-muted underline hover:text-ink">
                 Ver perfil de {ad.authorName}
@@ -171,7 +185,7 @@ export function AdDetailModal({
             )}
           </div>
 
-          {!isOwner && ad.status === 'active' && (
+          {!isOwner && visible && (
             <div className="space-y-2">
               <p className="text-sm font-bold text-ink">{ad.type === 'offer' ? 'Contactar al anunciante' : 'Contactar a quien solicita'}</p>
               <div className="flex flex-wrap gap-2">
@@ -185,11 +199,11 @@ export function AdDetailModal({
           )}
         </div>
 
-        {!isOwner && ad.type === 'offer' && ad.status === 'active' && (currentUser
+        {!isOwner && ad.type === 'offer' && visible && (currentUser
           ? <RequestOrder adId={ad.id} onSent={onOrderSent} />
           : <button className="pg-primary mb-4" onClick={onOrderLogin}>Ingresar para solicitar compra o servicio</button>)}
 
-        {isOwner && ad.status === 'active' && (
+        {isOwner && visible && (
           <button type="button" className="pg-primary mb-5" onClick={() => onPromote(ad.id)}>
             <Flame aria-hidden="true" className="size-4" /> Gestionar promoción
           </button>
@@ -215,7 +229,7 @@ export function AdDetailModal({
                       {candidate.title}
                     </p>
                     <p className="text-quiet">
-                      {candidate.district} · S/ {candidate.pricePen.toFixed(2)}
+                      {candidate.district}{candidate.pricePen > 0 && ' · S/ ' + candidate.pricePen.toFixed(2)}
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full bg-match-soft px-2 py-0.5 font-bold text-match-ink">
@@ -226,7 +240,7 @@ export function AdDetailModal({
             </div>
           </div>
         )}
-        {!isOwner && ad.status === 'active' && <ReportAd key={currentUser?.id ?? 'guest'} adId={ad.id} userId={currentUser?.id} />}
+        {!isOwner && visible && <ReportAd key={currentUser?.id ?? 'guest'} adId={ad.id} userId={currentUser?.id} />}
       </div>
     </div>
   );

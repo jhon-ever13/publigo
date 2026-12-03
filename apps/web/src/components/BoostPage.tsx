@@ -3,9 +3,10 @@ import { ArrowLeft, Zap } from 'lucide-react';
 import { CAMPAIGN_PLANS, type AdDTO, type CampaignDTO, type CampaignDuration } from '@anunciaedge/shared';
 import { api } from '../lib/api.js';
 import { supportWhatsApp } from '../lib/marketplace.js';
+import { isPublicAd, serverNow } from '../lib/publicationTime.js';
 
 const price = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' });
-const shortDate = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', year: 'numeric' });
+const shortDate = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'short', year: 'numeric' });
 
 interface BoostProps {
   ads: AdDTO[];
@@ -18,11 +19,11 @@ interface BoostProps {
 function campaignStatus(campaign: CampaignDTO) {
   if (campaign.paymentStatus === 'pending') return 'Pendiente de pago';
   if (campaign.paymentStatus === 'failed') return 'Pago fallido';
-  return campaign.expiresAt && Date.parse(campaign.expiresAt) <= Date.now() ? 'Finalizada' : 'Activa';
+  return campaign.expiresAt && Date.parse(campaign.expiresAt) <= serverNow() ? 'Finalizada' : 'Activa';
 }
 
 export function BoostPage({ ads, adsStatus, initialAdId, onRetryAds, onBack }: BoostProps) {
-  const activeAds = ads.filter((ad) => ad.status === 'active');
+  const activeAds = ads.filter((ad) => isPublicAd(ad));
   const [selection, setSelection] = useState(initialAdId);
   const adId = activeAds.some((ad) => ad.id === selection) ? selection : activeAds[0]?.id ?? '';
   const [days, setDays] = useState<CampaignDuration>(3);

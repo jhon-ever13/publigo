@@ -30,24 +30,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webp}'],
-        runtimeCaching: [
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith('/api/media/'),
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'anunciaedge-r2-media',
-              expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 30 },
-            },
-          },
-          {
-            urlPattern: ({ url }) => url.pathname === '/api/ads',
-            handler: 'StaleWhileRevalidate',
-            options: {
-              cacheName: 'anunciaedge-kv-catalog',
-              expiration: { maxEntries: 40, maxAgeSeconds: 120 },
-            },
-          },
-        ],
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],

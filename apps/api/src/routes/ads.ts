@@ -1,26 +1,20 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
+  DEFAULT_AD_DURATION_DAYS,
   MAX_AD_IMAGES,
   MAX_IMAGE_BYTES,
   createAdSchema,
+  renewAdSchema,
   listAdsQuerySchema,
   updateAdSchema,
   type AdDTO,
   type AdQueueEvent,
 } from '@anunciaedge/shared';
-import type { AppEnv } from '../env.js';
+import type { AppEnv, Bindings } from '../env.js';
+import { effectiveAdStatus, queueEventFromRow } from '../services/adLifecycle.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { verifyTurnstileToken } from '../middleware/turnstile.js';
-import {
-  AD_DETAIL_TTL_SECONDS,
-  CATALOG_LIST_TTL_SECONDS,
-  FEATURED_LIST_TTL_SECONDS,
-  buildCatalogCacheKey,
-  getCachedJson,
-  invalidateCatalogCache,
-  setCachedJson,
-} from '../services/cache.js';
 import { trackAdMetric } from '../services/metrics.js';
 
 export interface AdRow {
@@ -34,6 +28,11 @@ export interface AdRow {
   district: AdDTO['district'];
   price_pen: number;
   status: AdDTO['status'];
+  starts_at: string;
+  expires_at: string;
+  moderation_status: AdDTO['moderationStatus'];
+  revision: number;
+  rejection_reason?: string;
   is_featured: number;
   closed_by_owner?: number;
   sold?: number;
@@ -63,12 +62,16 @@ export function mapAdRowToDTO(row: AdRow, similarityScore?: number): AdDTO {
     category: row.category,
     district: row.district,
     pricePen: Number(row.price_pen),
-    status: row.status,
+    status: effectiveAdStatus(row),
+    startsAt: row.starts_at,
+    expiresAt: row.expires_at,
+    moderationStatus: row.moderation_status,
+    ...(row.rejection_reason ? { rejectionReason: row.rejection_reason } : {}),
     isFeatured: row.is_featured === 1,
     closedByOwner: row.closed_by_owner === 1,
     sold: row.sold === 1,
     mediaKeys,
-    mediaUrls: mediaKeys.map((k) => `/api/media/${encodeURIComponent(k)}`),
+    mediaUrls: mediaKeys.map((k) => `/api/media/${encodeURIComponent(k)}?v=2`),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     ...(similarityScore !== undefined ? { similarityScore } : {}),
@@ -79,6 +82,26 @@ function getExtensionForMime(mime: string): string {
   if (mime === 'image/webp') return 'webp';
   if (mime === 'image/png') return 'png';
   return 'jpg';
+}
+
+function publicationWindow(data: { startsAt?: string; expiresAt?: string; durationDays?: number }, now: number) {
+  const start = data.startsAt ? Date.parse(data.startsAt) : now;
+  const end = data.expiresAt ? Date.parse(data.expiresAt)
+    : start + (data.durationDays ?? DEFAULT_AD_DURATION_DAYS) * 86_400_000;
+  // Canonical four-digit UTC years are sortable in the D1 indexes.
+  if (end <= start || end <= now || end >= Date.UTC(10000, 0, 1) || new Date(start).getUTCFullYear() < 0) return null;
+  return { startsAt: new Date(start).toISOString(), expiresAt: new Date(end).toISOString() };
+}
+
+async function enqueueReview(env: Bindings, event: AdQueueEvent): Promise<boolean> {
+  try {
+    await env.AD_EVENTS_QUEUE.send(event);
+    return true;
+  } catch {
+    // D1 keeps the pending revision. The scheduled handler retries delivery.
+    console.error('Revisión pendiente de reenvío', event.adId, event.revision);
+    return false;
+  }
 }
 
 interface UploadedFile {
@@ -102,9 +125,9 @@ function isUploadedFile(value: unknown): value is UploadedFile {
 export const adsRoutes = new Hono<AppEnv>();
 
 /**
- * GET /api/ads — Listado filtrado con caché en Workers KV (`CATALOG_KV`) y fallback en D1 (RF-02, RF-06, RNF-01).
+ * El catálogo consulta D1 en cada lectura, incluso entre ejecuciones del cron.
  */
-adsRoutes.get('/', optionalAuth, async (c) => {
+adsRoutes.get('/', async (c) => {
   const start = Date.now();
   const parsed = listAdsQuerySchema.safeParse({
     type: c.req.query('type'),
@@ -121,31 +144,7 @@ adsRoutes.get('/', optionalAuth, async (c) => {
   }
 
   const query = parsed.data;
-  const cacheKey = await buildCatalogCacheKey(c.env.CATALOG_KV, query);
-
-  type CatalogResponse = {
-    items: AdDTO[];
-    pagination: { page: number; limit: number; total: number };
-    cache: 'HIT' | 'MISS';
-  };
-
-  const cached = await getCachedJson<Omit<CatalogResponse, 'cache'>>(c.env.CATALOG_KV, cacheKey);
-  if (cached) {
-    c.header('X-Cache', 'HIT');
-    c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
-    const latency = Date.now() - start;
-    for (const item of cached.items.slice(0, 10)) {
-      trackAdMetric(c.env, {
-        adId: item.id,
-        eventType: 'impression',
-        district: item.district,
-        latencyMs: latency,
-      });
-    }
-    return c.json({ ...cached, cache: 'HIT' });
-  }
-
-  const where: string[] = ["a.status = 'active'"];
+  const where: string[] = [];
   const bindings: unknown[] = [];
 
   if (query.type) {
@@ -169,23 +168,20 @@ adsRoutes.get('/', optionalAuth, async (c) => {
     bindings.push(term, term);
   }
 
-  const whereClause = `WHERE ${where.join(' AND ')}`;
+  const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const offset = (query.page - 1) * query.limit;
 
-  const [countRes, rowsRes] = await Promise.all([
-    c.env.DB.prepare(`SELECT COUNT(*) AS total FROM ads a ${whereClause}`)
-      .bind(...bindings)
-      .first<{ total: number }>(),
+  const [countRes, rowsRes] = await c.env.DB.batch<AdRow & { total: number }>([
+    c.env.DB.prepare(`SELECT COUNT(*) AS total FROM public_ads a ${whereClause}`).bind(...bindings),
     c.env.DB.prepare(
       `SELECT a.*, u.name AS author_name
-       FROM ads a
+       FROM public_ads a
        JOIN users u ON u.id = a.user_id
        ${whereClause}
-       ORDER BY a.is_featured DESC, a.created_at DESC
+       ORDER BY a.is_featured DESC, a.created_at DESC, a.id
        LIMIT ? OFFSET ?`,
     )
-      .bind(...bindings, query.limit, offset)
-      .all<AdRow>(),
+      .bind(...bindings, query.limit, offset),
   ]);
 
   const items = (rowsRes.results ?? []).map((r) => mapAdRowToDTO(r));
@@ -194,12 +190,9 @@ adsRoutes.get('/', optionalAuth, async (c) => {
     pagination: {
       page: query.page,
       limit: query.limit,
-      total: Number(countRes?.total ?? 0),
+      total: Number(countRes.results[0]?.total ?? 0),
     },
   };
-
-  const ttl = query.featured ? FEATURED_LIST_TTL_SECONDS : CATALOG_LIST_TTL_SECONDS;
-  await setCachedJson(c.env.CATALOG_KV, cacheKey, payload, ttl);
 
   const latency = Date.now() - start;
   for (const item of items.slice(0, 10)) {
@@ -212,7 +205,7 @@ adsRoutes.get('/', optionalAuth, async (c) => {
   }
 
   c.header('X-Cache', 'MISS');
-  c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+  c.header('Cache-Control', 'no-store');
   return c.json({ ...payload, cache: 'MISS' });
 });
 
@@ -220,9 +213,14 @@ adsRoutes.get('/', optionalAuth, async (c) => {
  * GET /api/ads/mine — Avisos propios del usuario (directo desde D1, sin caché KV para ver estados pending/paused).
  */
 adsRoutes.get('/mine', requireAuth, async (c) => {
+  c.header('Cache-Control', 'private, no-store');
   const user = c.get('user')!;
   const rows = await c.env.DB.prepare(
-    `SELECT a.*, u.name AS author_name
+    `SELECT a.*, u.name AS author_name,
+       CASE WHEN a.moderation_status='rejected' THEN (
+         SELECT m.reason FROM moderation_logs m WHERE m.ad_id=a.id AND m.revision=a.revision
+           AND m.verdict!='approved' ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1
+       ) END AS rejection_reason
      FROM ads a
      JOIN users u ON u.id = a.user_id
      WHERE a.user_id = ?
@@ -235,40 +233,28 @@ adsRoutes.get('/mine', requireAuth, async (c) => {
 });
 
 /**
- * GET /api/ads/:id — Detalle de anuncio con caché en KV para anuncios activos + registro de vista.
+ * El propietario y el administrador pueden consultar también las publicaciones archivadas.
  */
 adsRoutes.get('/:id', optionalAuth, async (c) => {
   const adId = c.req.param('id');
   const user = c.get('user');
-  const detailKey = `ad:detail:${adId}`;
-
-  const cached = await getCachedJson<AdDTO>(c.env.CATALOG_KV, detailKey);
-  if (cached && cached.status === 'active') {
-    c.header('X-Cache', 'HIT');
-    trackAdMetric(c.env, { adId: cached.id, eventType: 'click', district: cached.district });
-    return c.json({ ad: cached, cache: 'HIT' });
-  }
-
+  c.header('Cache-Control', 'private, no-store');
   const row = await c.env.DB.prepare(
-    `SELECT a.*, u.name AS author_name
+    `SELECT a.*, u.name AS author_name, p.id IS NOT NULL AS is_public
      FROM ads a
      JOIN users u ON u.id = a.user_id
-     WHERE a.id = ?`,
+     LEFT JOIN public_ads p ON p.id = a.id
+     WHERE a.id = ? AND (p.id IS NOT NULL OR a.user_id = ? OR ? = 'admin')`,
   )
-    .bind(adId)
-    .first<AdRow>();
+    .bind(adId, user?.id ?? null, user?.role ?? null)
+    .first<AdRow & { is_public: number }>();
 
   if (!row) {
     return c.json({ error: 'Anuncio no encontrado' }, 404);
   }
 
-  if (row.status !== 'active' && (!user || (user.id !== row.user_id && user.role !== 'admin'))) {
-    return c.json({ error: 'Anuncio no disponible públicamente' }, 404);
-  }
-
   const ad = mapAdRowToDTO(row);
-  if (ad.status === 'active') {
-    await setCachedJson(c.env.CATALOG_KV, detailKey, ad, AD_DETAIL_TTL_SECONDS);
+  if (row.is_public) {
     trackAdMetric(c.env, { adId: ad.id, eventType: 'click', district: ad.district });
   }
 
@@ -281,17 +267,21 @@ adsRoutes.get('/:id', optionalAuth, async (c) => {
  */
 adsRoutes.get('/:id/matches', optionalAuth, async (c) => {
   const adId = c.req.param('id');
+  const user = c.get('user');
+  c.header('Cache-Control', 'private, no-store');
   const rows = await c.env.DB.prepare(
     `SELECT m.id AS match_id, m.score, m.notified, m.created_at AS match_created_at,
             a.*, u.name AS author_name
      FROM ad_matches m
-     JOIN ads a ON a.id = m.matched_ad_id
+     JOIN public_ads a ON a.id = m.matched_ad_id
+     JOIN ads source ON source.id = m.source_ad_id
      JOIN users u ON u.id = a.user_id
-     WHERE m.source_ad_id = ? AND a.status = 'active'
+     WHERE m.source_ad_id = ?
+       AND (source.user_id = ? OR ? = 'admin' OR source.id IN (SELECT id FROM public_ads WHERE id = ?))
      ORDER BY m.score DESC
      LIMIT 10`,
   )
-    .bind(adId)
+    .bind(adId, user?.id ?? null, user?.role ?? null, adId)
     .all<AdRow & { match_id: string; score: number; notified: number; match_created_at: string }>();
 
   const matches = (rows.results ?? []).map((r) => ({
@@ -328,6 +318,9 @@ adsRoutes.post('/', requireAuth, async (c) => {
       category: formData.get('category'),
       district: formData.get('district'),
       pricePen: formData.get('pricePen'),
+      startsAt: formData.get('startsAt') ?? undefined,
+      expiresAt: formData.get('expiresAt') ?? undefined,
+      durationDays: formData.get('durationDays') ?? undefined,
       turnstileToken: formData.get('turnstileToken') ?? undefined,
     };
 
@@ -349,9 +342,11 @@ adsRoutes.post('/', requireAuth, async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Datos del anuncio inválidos', details: parsed.error.flatten() }, 400);
   }
+  const window = publicationWindow(parsed.data, Date.now());
+  if (!window) return c.json({ error: 'El fin debe ser posterior al inicio y a la hora actual.' }, 400);
 
   // Validación Turnstile cuando el token está presente o en producción
-  if (parsed.data.turnstileToken || c.env.ENVIRONMENT === 'production') {
+  if (parsed.data.turnstileToken || c.env.ENVIRONMENT === 'production' || c.env.ENVIRONMENT === 'staging') {
     const turnstile = await verifyTurnstileToken(
       parsed.data.turnstileToken,
       c.req.header('CF-Connecting-IP'),
@@ -394,7 +389,7 @@ adsRoutes.post('/', requireAuth, async (c) => {
     await c.env.MEDIA_BUCKET.put(key, buffer, {
       httpMetadata: {
         contentType: file.type,
-        cacheControl: 'public, max-age=31536000, immutable',
+        cacheControl: 'private, no-store',
       },
       customMetadata: {
         adId,
@@ -406,8 +401,9 @@ adsRoutes.post('/', requireAuth, async (c) => {
   }
 
   await c.env.DB.prepare(
-    `INSERT INTO ads (id, user_id, type, title, description, category, district, price_pen, status, is_featured, media_keys)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?)`,
+    `INSERT INTO ads (id, user_id, type, title, description, category, district, price_pen, status, is_featured,
+                      media_keys, starts_at, expires_at, moderation_status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, 'pending')`,
   )
     .bind(
       adId,
@@ -419,11 +415,14 @@ adsRoutes.post('/', requireAuth, async (c) => {
       parsed.data.district,
       parsed.data.pricePen,
       JSON.stringify(mediaKeys),
+      window.startsAt,
+      window.expiresAt,
     )
     .run();
 
   const queuePayload: AdQueueEvent = {
     adId,
+    revision: 1,
     userId: user.id,
     type: parsed.data.type,
     title: parsed.data.title,
@@ -433,7 +432,7 @@ adsRoutes.post('/', requireAuth, async (c) => {
     pricePen: parsed.data.pricePen,
   };
 
-  await c.env.AD_EVENTS_QUEUE.send(queuePayload);
+  const queued = await enqueueReview(c.env, queuePayload);
 
   const created = await c.env.DB.prepare(
     `SELECT a.*, u.name AS author_name
@@ -447,111 +446,131 @@ adsRoutes.post('/', requireAuth, async (c) => {
   return c.json(
     {
       ad: created ? mapAdRowToDTO(created) : null,
-      queued: true,
+      queued,
       message: 'Anuncio recibido. En proceso de moderación IA y emparejamiento semántico.',
     },
     201,
   );
 });
 
-/**
- * PATCH /api/ads/:id — Editar o pausar/reactivar anuncio propio (RF-02) + invalidación selectiva KV.
- */
-adsRoutes.patch('/:id', requireAuth, async (c) => {
+async function managedAd(c: Context<AppEnv>, id: string) {
+  c.header('Cache-Control', 'private, no-store');
   const user = c.get('user')!;
-  const adId = c.req.param('id');
-
-  const existing = await c.env.DB.prepare('SELECT * FROM ads WHERE id = ?')
-    .bind(adId)
-    .first<AdRow>();
-
-  if (!existing) {
-    return c.json({ error: 'Anuncio no encontrado' }, 404);
+  const row = await c.env.DB.prepare(
+    'SELECT a.*, u.name AS author_name FROM ads a JOIN users u ON u.id=a.user_id WHERE a.id=?',
+  ).bind(id).first<AdRow>();
+  if (!row) return c.json({ error: 'Anuncio no encontrado' }, 404);
+  if (row.user_id !== user.id && user.role !== 'admin') {
+    return c.json({ error: 'No tienes permiso para administrar este anuncio.' }, 403);
   }
-  if (existing.user_id !== user.id && user.role !== 'admin') {
-    return c.json({ error: 'No tienes permiso para modificar este anuncio' }, 403);
-  }
+  return row;
+}
 
-  const body = await c.req.json().catch(() => null);
+async function changeAd(c: Context<AppEnv>, id: string, toggle = false) {
+  const row = await managedAd(c, id);
+  if (row instanceof Response) return row;
+  const body = toggle
+    ? { status: row.status === 'paused' ? 'active' : 'paused' }
+    : await c.req.json().catch(() => null);
   const parsed = updateAdSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: 'Datos de actualización inválidos', details: parsed.error.flatten() }, 400);
+  if (!parsed.success || Object.keys(parsed.data).length === 0) {
+    return c.json({ error: 'Datos de actualización inválidos.' }, 400);
   }
-
   const data = parsed.data;
-  const nextTitle = data.title ?? existing.title;
-  const nextDescription = data.description ?? existing.description;
-  const nextCategory = data.category ?? existing.category;
-  const nextDistrict = data.district ?? existing.district;
-  const nextPrice = data.pricePen ?? existing.price_pen;
-  const nextStatus =
-    data.status && (existing.status === 'active' || existing.status === 'paused')
-      ? data.status
-      : existing.status;
-
-  await c.env.DB.prepare(
-    `UPDATE ads
-     SET title = ?, description = ?, category = ?, district = ?, price_pen = ?, status = ?, updated_at = CURRENT_TIMESTAMP
-     WHERE id = ?`,
-  )
-    .bind(nextTitle, nextDescription, nextCategory, nextDistrict, nextPrice, nextStatus, adId)
-    .run();
-
-  await invalidateCatalogCache(c.env, adId);
+  const title = data.title ?? row.title;
+  const description = data.description ?? row.description;
+  const category = data.category ?? row.category;
+  const district = data.district ?? row.district;
+  const price = data.pricePen ?? row.price_pen;
+  const edited = title !== row.title || description !== row.description || category !== row.category ||
+    district !== row.district || price !== row.price_pen;
+  if (data.status && row.moderation_status === 'rejected') {
+    return c.json({ error: 'Edita el aviso rechazado para solicitar una nueva revisión.' }, 409);
+  }
+  const moderation = edited ? 'pending' : row.moderation_status;
+  const paused = data.status ? data.status === 'paused' : row.status === 'paused';
+  const now = new Date().toISOString();
+  let status = row.status;
+  if (edited || data.status) {
+    status = paused ? 'paused' : moderation === 'approved' && row.starts_at <= now ? 'active' : 'pending';
+  }
 
   const updated = await c.env.DB.prepare(
-    `SELECT a.*, u.name AS author_name
-     FROM ads a
-     JOIN users u ON u.id = a.user_id
-     WHERE a.id = ?`,
-  )
-    .bind(adId)
-    .first<AdRow>();
+    `UPDATE ads SET title=?, description=?, category=?, district=?, price_pen=?, status=?, moderation_status=?,
+                    revision=revision+?, updated_at=CURRENT_TIMESTAMP
+     WHERE id=? AND revision=? AND status=? AND moderation_status=? AND expires_at=?
+       AND closed_by_owner=0 AND status != 'expired' AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
+     RETURNING *`,
+  ).bind(title, description, category, district, price, status, moderation, Number(edited),
+    id, row.revision, row.status, row.moderation_status, row.expires_at).first<AdRow>();
+  if (!updated) return c.json({ error: 'El aviso cambió o venció. Actualiza tus publicaciones.' }, 409);
+  if (edited) await enqueueReview(c.env, queueEventFromRow(updated));
+  const ad = mapAdRowToDTO({ ...updated, author_name: row.author_name });
+  return c.json(toggle ? { id, status: ad.status } : { ad });
+}
 
-  return c.json({ ad: updated ? mapAdRowToDTO(updated) : null });
+adsRoutes.patch('/:id', requireAuth, (c) => changeAd(c, c.req.param('id')));
+adsRoutes.post('/:id/pause', requireAuth, (c) => changeAd(c, c.req.param('id'), true));
+
+adsRoutes.post('/:id/renew', requireAuth, async (c) => {
+  const row = await managedAd(c, c.req.param('id'));
+  if (row instanceof Response) return row;
+  const parsed = renewAdSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'Revisa el vencimiento anterior y la duración.' }, 400);
+  const window = publicationWindow({ durationDays: parsed.data.durationDays }, Date.now());
+  if (!window) return c.json({ error: 'Duración fuera del intervalo de fechas admitido.' }, 400);
+  const expected = new Date(parsed.data.expectedExpiresAt).toISOString();
+  const eligible = `id=? AND expires_at=? AND expires_at <= ? AND moderation_status='approved'
+                    AND closed_by_owner=0 AND status IN ('active','pending','paused','expired')`;
+  // Record natural expiry even when renewal happens between cron runs.
+  const [, renewal] = await c.env.DB.batch<AdRow>([
+    c.env.DB.prepare(`UPDATE ads SET status='expired' WHERE ${eligible} AND status!='expired'`)
+      .bind(row.id, expected, window.startsAt),
+    c.env.DB.prepare(
+      `UPDATE ads SET starts_at=?, expires_at=?, status='active', updated_at=CURRENT_TIMESTAMP
+       WHERE ${eligible} RETURNING *`,
+    ).bind(window.startsAt, window.expiresAt, row.id, expected, window.startsAt),
+  ]);
+  const updated = renewal?.results[0];
+  if (!updated) return c.json({ error: 'Solo puedes renovar un aviso aprobado cuyo plazo haya vencido y que siga abierto.' }, 409);
+  return c.json({ ad: mapAdRowToDTO({ ...updated, author_name: row.author_name }) });
+});
+
+adsRoutes.get('/:id/history', requireAuth, async (c) => {
+  const row = await managedAd(c, c.req.param('id'));
+  if (row instanceof Response) return row;
+  const events = await c.env.DB.prepare(
+    `SELECT id, event_type AS eventType, status, previous_status AS previousStatus,
+            moderation_status AS moderationStatus, previous_moderation_status AS previousModerationStatus,
+            starts_at AS startsAt, expires_at AS expiresAt, previous_starts_at AS previousStartsAt,
+            previous_expires_at AS previousExpiresAt, created_at AS createdAt
+     FROM ad_lifecycle_events WHERE ad_id=? ORDER BY id DESC`,
+  ).bind(row.id).all();
+  return c.json({ items: events.results });
 });
 
 /**
- * POST /api/ads/:id/pause — Atajo para pausar un anuncio activo.
- */
-adsRoutes.post('/:id/pause', requireAuth, async (c) => {
-  const user = c.get('user')!;
-  const adId = c.req.param('id');
-
-  const existing = await c.env.DB.prepare('SELECT user_id, status FROM ads WHERE id = ?')
-    .bind(adId)
-    .first<{ user_id: string; status: string }>();
-
-  if (!existing) return c.json({ error: 'Anuncio no encontrado' }, 404);
-  if (existing.user_id !== user.id && user.role !== 'admin') {
-    return c.json({ error: 'No autorizado' }, 403);
-  }
-
-  const nextStatus = existing.status === 'paused' ? 'active' : 'paused';
-  if (existing.status !== 'active' && existing.status !== 'paused') {
-    return c.json({ error: 'Este aviso no admite cambios de disponibilidad.' }, 409);
-  }
-  await c.env.DB.prepare(
-    'UPDATE ads SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-  )
-    .bind(nextStatus, adId)
-    .run();
-
-  await invalidateCatalogCache(c.env, adId);
-  return c.json({ id: adId, status: nextStatus });
-});
-
-/**
- * Ruta de lectura multimedia desde R2 con zero egress y encabezados de caché inmutable (RF-03, RNF-01).
+ * Las fotos heredan la visibilidad del anuncio y del usuario en cada lectura.
  */
 export const mediaRoutes = new Hono<AppEnv>();
 
-mediaRoutes.get('/*', async (c) => {
-  const rawKey = decodeURIComponent(c.req.path.replace(/^\/api\/media\//, ''));
-  if (!rawKey || rawKey.includes('..')) {
+mediaRoutes.get('/*', optionalAuth, async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  let rawKey: string;
+  try {
+    rawKey = decodeURIComponent(new URL(c.req.url).pathname.slice('/api/media/'.length));
+  } catch {
     return c.json({ error: 'Clave multimedia inválida' }, 400);
   }
-
+  const [, adId] = /^ads\/([^/]+)\/[^/]+$/.exec(rawKey) ?? [];
+  if (!adId) return c.json({ error: 'Imagen no encontrada' }, 404);
+  const user = c.get('user');
+  const allowed = await c.env.DB.prepare(
+    `SELECT 1 FROM ads a
+     WHERE a.id = ? AND (a.user_id = ? OR ? = 'admin' OR EXISTS (SELECT 1 FROM public_ads p WHERE p.id = a.id))
+       AND EXISTS (SELECT 1 FROM json_each(a.media_keys) WHERE value = ?)`,
+  ).bind(adId, user?.id ?? null, user?.role ?? null, rawKey).first();
+  if (!allowed) return c.json({ error: 'Imagen no encontrada' }, 404);
   const object = await c.env.MEDIA_BUCKET.get(rawKey);
   if (!object) {
     return c.json({ error: 'Imagen no encontrada en R2' }, 404);
@@ -565,7 +584,8 @@ mediaRoutes.get('/*', async (c) => {
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('ETag', etag);
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('Cache-Control', 'private, no-store');
+  headers.set('X-Content-Type-Options', 'nosniff');
 
   return new Response(object.body, { headers });
 });

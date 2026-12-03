@@ -9,6 +9,13 @@ export const AYACUCHO_DISTRICTS = [
 export type AyacuchoDistrict = (typeof AYACUCHO_DISTRICTS)[number];
 
 export const AD_CATEGORIES = [
+  'Eventos y actividades',
+  'Empleos y convocatorias',
+  'Alquileres e inmuebles',
+  'Servicios profesionales y técnicos',
+  'Promociones y descuentos',
+  'Avisos urgentes',
+  'Comunicados y anuncios generales',
   'Vivienda y Cuartos',
   'Tecnología y Reparaciones',
   'Gastronomía y Delivery',
@@ -26,8 +33,9 @@ export type AdCategory = (typeof AD_CATEGORIES)[number];
 export const AD_TYPES = ['offer', 'need'] as const;
 export type AdType = (typeof AD_TYPES)[number];
 
-export const AD_STATUSES = ['pending', 'active', 'paused', 'rejected', 'expired'] as const;
+export const AD_STATUSES = ['pending', 'scheduled', 'active', 'paused', 'rejected', 'expired'] as const;
 export type AdStatus = (typeof AD_STATUSES)[number];
+export const DEFAULT_AD_DURATION_DAYS = 30;
 
 export const USER_ROLES = ['client', 'mype', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];

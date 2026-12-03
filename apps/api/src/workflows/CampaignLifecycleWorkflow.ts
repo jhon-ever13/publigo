@@ -1,6 +1,5 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 import type { Bindings } from '../env.js';
-import { invalidateCatalogCache } from '../services/cache.js';
 
 export interface CampaignWorkflowParams {
   campaignId: string;
@@ -18,11 +17,11 @@ export interface PaymentConfirmedPayload {
 }
 
 /**
- * Paso idempotente 1: Activar campaña destacada en D1 e invalidar caché KV.
+ * Activa el destaque en D1 y conserva el intervalo ya registrado en un reintento.
  * Reutilizable tanto por `CampaignLifecycleWorkflow` como en pruebas unitarias (CP-06).
  */
 export async function activateCampaignInD1(
-  env: Pick<Bindings, 'DB' | 'CATALOG_KV'>,
+  env: Pick<Bindings, 'DB'>,
   params: {
     campaignId: string;
     adId: string;
@@ -51,48 +50,32 @@ export async function activateCampaignInD1(
     ).bind(params.adId),
   ]);
 
-  await invalidateCatalogCache(env, params.adId);
   return { startsAt, expiresAt };
 }
 
 /**
- * Paso idempotente 2: Expirar campaña destacada en D1 e invalidar caché KV.
+ * Retira el destaque cuando ya no queda otra campaña vigente para el aviso.
  */
 export async function expireCampaignInD1(
-  env: Pick<Bindings, 'DB' | 'CATALOG_KV'>,
+  env: Pick<Bindings, 'DB'>,
   params: { campaignId: string; adId: string },
 ): Promise<void> {
   // Solo revierte `is_featured = 0` si no existe otra campaña pagada vigente para el mismo anuncio
-  const otherActive = await env.DB.prepare(
-    `SELECT id FROM campaigns
-     WHERE ad_id = ?
-       AND id != ?
-       AND payment_status = 'paid'
-       AND expires_at > CURRENT_TIMESTAMP
-     LIMIT 1`,
-  )
-    .bind(params.adId, params.campaignId)
-    .first<{ id: string }>();
-
-  if (!otherActive) {
-    await env.DB.prepare(
-      `UPDATE ads
-       SET is_featured = 0, updated_at = CURRENT_TIMESTAMP
-       WHERE id = ?`,
-    )
-      .bind(params.adId)
-      .run();
-  }
-
-  await invalidateCatalogCache(env, params.adId);
+  await env.DB.prepare(
+    `UPDATE ads SET is_featured=0, updated_at=CURRENT_TIMESTAMP
+     WHERE id=? AND NOT EXISTS (
+       SELECT 1 FROM campaigns WHERE ad_id=ads.id AND id<>? AND payment_status='paid'
+         AND julianday(expires_at)>julianday('now')
+     )`,
+  ).bind(params.adId, params.campaignId).run();
 }
 
 /**
  * Cloudflare Workflow duradero `CampaignLifecycleWorkflow` (RF-09, ADR-04, CP-06).
  * 1. Espera confirmación de pago vía `step.waitForEvent('payment-confirmed')`.
- * 2. Activa `is_featured = 1` en D1 e invalida caché de destacados en KV.
+ * 2. Activa `is_featured = 1` en D1.
  * 3. Duerme la duración contratada (3, 7 o 15 días) mediante `step.sleep(...)`.
- * 4. Desactiva automáticamente `is_featured = 0` al vencer e invalida caché KV.
+ * 4. Reconciliación del destaque al vencer la campaña.
  */
 export class CampaignLifecycleWorkflow extends WorkflowEntrypoint<Bindings, CampaignWorkflowParams> {
   async run(event: WorkflowEvent<CampaignWorkflowParams>, step: WorkflowStep) {

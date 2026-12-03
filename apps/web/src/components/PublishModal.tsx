@@ -13,6 +13,7 @@ import { compressImageToWebP } from '../lib/imageCompress.js';
 import { TurnstileWidget } from './TurnstileWidget.js';
 import { PhoneField } from './PhoneField.js';
 import { publicAdContact, withPublicWhatsApp } from '../lib/marketplace.js';
+import { formatPeruTime, fromPeruInput, serverNow } from '../lib/publicationTime.js';
 
 interface PublishModalProps {
   open: boolean;
@@ -38,6 +39,10 @@ export function PublishModal({
   const [category, setCategory] = useState<AdCategory | ''>('');
   const [district, setDistrict] = useState<AyacuchoDistrict>(defaultDistrict);
   const [pricePen, setPricePen] = useState('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  const [endMode, setEndMode] = useState<'duration' | 'date'>('duration');
+  const [days, setDays] = useState('30');
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState(false);
   const [previewPhotos, setPreviewPhotos] = useState<string[]>([]);
@@ -121,12 +126,16 @@ export function PublishModal({
       setError('Escribe un título de al menos 5 caracteres y una descripción de al menos 15.');
       return;
     }
-    if (!/^9[0-9]{8}$/.test(whatsAppPhone)) {
+    if (whatsAppPhone && !/^9[0-9]{8}$/.test(whatsAppPhone)) {
       setError('Ingresa un número de WhatsApp válido para recibir consultas.');
       return;
     }
     if (withPublicWhatsApp(description, whatsAppPhone).length > 2000) {
       setError('Acorta la descripción para que el texto y el contacto entren en el aviso.');
+      return;
+    }
+    if (endMode === 'date' && Date.parse(fromPeruInput(end)) <= (start ? Date.parse(fromPeruInput(start)) : serverNow())) {
+      setError('La fecha de fin debe ser posterior al inicio del aviso.');
       return;
     }
     setPreview(true);
@@ -145,7 +154,10 @@ export function PublishModal({
       formData.append('description', withPublicWhatsApp(description, whatsAppPhone));
       formData.append('category', category);
       formData.append('district', district);
-      formData.append('pricePen', pricePen);
+      formData.append('pricePen', pricePen || '0');
+      if (start) formData.append('startsAt', fromPeruInput(start));
+      if (endMode === 'date') formData.append('expiresAt', fromPeruInput(end));
+      else formData.append('durationDays', days);
       if (turnstileToken) {
         formData.append('turnstileToken', turnstileToken);
       }
@@ -158,6 +170,10 @@ export function PublishModal({
       setDescription('');
       setCategory('');
       setPricePen('');
+      setStart('');
+      setEnd('');
+      setEndMode('duration');
+      setDays('30');
       setFiles([]);
       onPublished(res.data.message);
       closePublication();
@@ -179,7 +195,7 @@ export function PublishModal({
               <h2 className="text-xl font-extrabold tracking-tight text-ink">
                 {preview ? 'Vista previa' : choosingType ? 'Publicar aviso' : type === 'offer' ? 'Publicar una oferta' : 'Publicar una solicitud'}
               </h2>
-              <p className="mt-1 text-sm text-muted">{preview ? 'Revisa lo que verán las personas antes de publicar.' : choosingType ? 'Elige qué quieres publicar.' : type === 'offer' ? 'Describe lo que ofreces y cuánto cuesta.' : 'Explica qué buscas y qué presupuesto tienes.'}</p>
+              <p className="mt-1 text-sm text-muted">{preview ? 'Revisa el contenido y la vigencia del aviso.' : choosingType ? 'Elige qué quieres publicar.' : 'Indica dónde y hasta cuándo estará disponible tu aviso.'}</p>
             </div>
           </div>
           <button
@@ -201,8 +217,8 @@ export function PublishModal({
               className="rounded-2xl border border-accent-line bg-accent-soft p-4 text-left text-accent-ink hover:bg-accent-soft"
             >
               <Package aria-hidden="true" className="mb-2 size-5" />
-              <span className="block text-base font-extrabold">Quiero ofrecer</span>
-              <span className="mt-1 block text-sm">Publica un producto, servicio o propiedad.</span>
+              <span className="block text-base font-extrabold">Quiero anunciar</span>
+              <span className="mt-1 block text-sm">Difunde un evento, empleo, servicio o comunicado.</span>
             </button>
             <button
               type="button"
@@ -301,7 +317,7 @@ export function PublishModal({
 
             <div>
               <label htmlFor="publish-price" className="mb-1 block text-xs font-semibold text-muted">
-                {type === 'offer' ? 'Precio (S/)' : 'Presupuesto (S/)'}
+                {type === 'offer' ? 'Precio (S/)' : 'Presupuesto (S/)'} · opcional
               </label>
               <input
                 id="publish-price"
@@ -309,13 +325,30 @@ export function PublishModal({
                 step="0.01"
                 min="0"
                 max="1000000"
-                required
                 value={pricePen}
                 onChange={(e) => setPricePen(e.target.value)}
                 className="pg-field"
               />
             </div>
           </div>
+
+          <fieldset className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-bold text-ink">Vigencia · hora de Perú</legend>
+            <label className="text-sm font-semibold text-muted sm:col-span-2">Inicio (opcional)
+              <input type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} className="pg-field mt-1" />
+              <span className="mt-1 block text-xs font-normal">Si lo dejas vacío, la vigencia empieza al registrar el aviso. Se mostrará cuando esté aprobado.</span>
+            </label>
+            <label className="text-sm font-semibold text-muted">Finalización
+              <select value={endMode} onChange={(event) => setEndMode(event.target.value === 'date' ? 'date' : 'duration')} className="pg-field mt-1">
+                <option value="duration">Por duración</option><option value="date">Por fecha y hora</option>
+              </select>
+            </label>
+            {endMode === 'duration' ? <label className="text-sm font-semibold text-muted">Duración en días
+              <input type="number" required min="1" step="1" value={days} onChange={(event) => setDays(event.target.value)} className="pg-field mt-1" />
+            </label> : <label className="text-sm font-semibold text-muted">Fecha y hora de fin
+              <input type="datetime-local" required value={end} onChange={(event) => setEnd(event.target.value)} className="pg-field mt-1" />
+            </label>}
+          </fieldset>
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-muted">
@@ -343,8 +376,8 @@ export function PublishModal({
             </h3>
             <p className="mt-1 text-xs text-muted">Las personas interesadas podrán escribirte por WhatsApp o por el chat de PubliGo.</p>
             <div className="mt-3 space-y-2">
-              <PhoneField value={whatsAppPhone} onChange={setWhatsAppPhone} required />
-              <p className="text-xs text-muted">El número quedará público en este aviso para que otras personas puedan escribirte.</p>
+              <PhoneField value={whatsAppPhone} onChange={setWhatsAppPhone} />
+              <p className="text-xs text-muted">Si agregas un número, aparecerá en el aviso. Puedes usar solo el chat.</p>
             </div>
           </section>
 
@@ -367,10 +400,12 @@ export function PublishModal({
               <div className="space-y-2 p-4">
                 <p className="text-xs font-semibold text-muted">{type === 'offer' ? 'Oferta' : 'Solicitud'} · {category} · {district}</p>
                 <h3 className="wrap-anywhere text-xl font-bold text-ink">{title.trim()}</h3>
-                <p className="text-sm font-bold text-ink">{type === 'offer' ? 'Precio' : 'Presupuesto'} · S/ {Number(pricePen).toFixed(2)}</p>
+                {Number(pricePen) > 0 && <p className="text-sm font-bold text-ink">{type === 'offer' ? 'Precio' : 'Presupuesto'} · S/ {Number(pricePen).toFixed(2)}</p>}
+                <p className="text-sm text-muted">Inicio · {start ? formatPeruTime(fromPeruInput(start)) : 'Al registrar el aviso'}</p>
+                <p className="text-sm text-muted">{endMode === 'date' ? 'Fin · ' + formatPeruTime(fromPeruInput(end)) : 'Duración · ' + days + ' días'} (hora de Perú)</p>
                 {authorName && <p className="text-sm text-muted">{authorName}</p>}
                 <p className="whitespace-pre-wrap wrap-anywhere text-sm text-muted">{publicAdContact(description).description}</p>
-                <p className="text-sm font-semibold text-success-ink">WhatsApp público · +51 {whatsAppPhone}</p>
+                {whatsAppPhone && <p className="text-sm font-semibold text-success-ink">WhatsApp público · +51 {whatsAppPhone}</p>}
               </div>
             </article>
             <div className="flex flex-wrap gap-2">

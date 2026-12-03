@@ -1,13 +1,13 @@
-import type { AdQueueEvent, MatchAlertDTO } from '@anunciaedge/shared';
+import type { AdQueueEvent, AdStatus, MatchAlertDTO } from '@anunciaedge/shared';
 import type { Bindings } from '../env.js';
 import { generateEmbedding, moderateAdContent } from '../services/ai.js';
-import { invalidateCatalogCache } from '../services/cache.js';
+import { effectiveAdStatus, queueEventFromRow, recordModerationDecision, type LifecycleAd } from '../services/adLifecycle.js';
 import { trackPlatformMetric } from '../services/metrics.js';
 import { findOppositeMatchesForAd, upsertAdVector } from '../services/vectors.js';
 
 export interface ProcessedAdOutcome {
   adId: string;
-  status: 'active' | 'rejected' | 'expired';
+  status: AdStatus;
   reason: string;
   matchesFound: number;
 }
@@ -18,46 +18,35 @@ export interface ProcessedAdOutcome {
  */
 export async function processAdModerationAndMatch(
   env: Bindings,
-  event: AdQueueEvent,
+  message: AdQueueEvent,
 ): Promise<ProcessedAdOutcome> {
-  const moderation = await moderateAdContent(env, {
-    title: event.title,
-    description: event.description,
-    category: event.category,
-    district: event.district,
+  const readAd = () => env.DB.prepare('SELECT * FROM ads WHERE id=?').bind(message.adId).first<LifecycleAd>();
+  let ad = await readAd();
+  const skipped = (row: LifecycleAd | null, reason: string): ProcessedAdOutcome => ({
+    adId: message.adId, status: row ? effectiveAdStatus(row) : 'expired', reason, matchesFound: 0,
   });
-
-  const logId = `mod-${crypto.randomUUID()}`;
-  await env.DB.prepare(
-    `INSERT INTO moderation_logs (id, ad_id, verdict, reason, ai_confidence)
-     VALUES (?, ?, ?, ?, ?)`,
-  )
-    .bind(logId, event.adId, moderation.verdict, moderation.reason, moderation.confidence)
-    .run();
-
-  trackPlatformMetric(env, {
-    eventType: 'ai_moderation',
-    route: 'queue:ad-events',
-    district: event.district,
-    value: moderation.approved ? 1 : 0,
-  });
-
-  if (!moderation.approved) {
-    const updated = await env.DB.prepare(
-      `UPDATE ads SET status = 'rejected', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND closed_by_owner=0`,
-    )
-      .bind(event.adId)
-      .run();
-
-    return {
-      adId: event.adId,
-      status: updated.meta.changes ? 'rejected' : 'expired',
-      reason: moderation.reason,
-      matchesFound: 0,
-    };
+  if (!ad || ad.revision !== (message.revision ?? 1) || effectiveAdStatus(ad) === 'expired') {
+    return skipped(ad, 'Versión anterior o aviso vencido');
   }
+  const event = queueEventFromRow(ad);
+  let reason = 'Aprobación registrada';
+  if (ad.moderation_status === 'pending') {
+    const moderation = await moderateAdContent(env, event);
+    const result = await recordModerationDecision(env.DB, {
+      adId: ad.id, revision: ad.revision, verdict: moderation.verdict,
+      reason: moderation.reason, confidence: moderation.confidence, source: 'queue',
+    });
+    if (!result) return skipped(await readAd(), 'La publicación cambió durante la revisión');
+    ad = result.ad;
+    reason = moderation.reason;
+    trackPlatformMetric(env, {
+      eventType: 'ai_moderation', route: 'queue:ad-events', district: event.district,
+      value: moderation.approved ? 1 : 0,
+    });
+  }
+  if (effectiveAdStatus(ad) !== 'active' || ad.revision === ad.matched_revision) return skipped(ad, reason);
 
-  // 1. Generar embedding e indexar en Vectorize
+  // Los avisos programados entran aquí cuando comienza su ventana.
   const embeddingText = `${event.title} ${event.description} ${event.category} ${event.district}`;
   const vector = await generateEmbedding(env, embeddingText);
 
@@ -71,17 +60,7 @@ export async function processAdModerationAndMatch(
     },
   });
 
-  // 2. Activar anuncio en D1 e invalidar caché de catálogo en KV
-  const updated = await env.DB.prepare(
-    `UPDATE ads SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND closed_by_owner=0`,
-  )
-    .bind(event.adId)
-    .run();
-
-  if (!updated.meta.changes) return { adId: event.adId, status: 'expired', reason: 'Aviso cerrado', matchesFound: 0 };
-  await invalidateCatalogCache(env, event.adId);
-
-  // 3. Emparejamiento semántico con avisos del tipo opuesto (offer <-> need)
+  // Emparejamiento semántico con avisos del tipo opuesto (offer <-> need).
   const hits = await findOppositeMatchesForAd(env, {
     id: event.adId,
     type: event.type,
@@ -95,7 +74,7 @@ export async function processAdModerationAndMatch(
 
   for (const hit of hits) {
     const counterpart = await env.DB.prepare(
-      'SELECT id, user_id, title, type, district, price_pen FROM ads WHERE id = ? AND status = \'active\'',
+      'SELECT id, user_id, title, type, district, price_pen FROM public_ads WHERE id = ?',
     )
       .bind(hit.id)
       .first<{
@@ -111,20 +90,22 @@ export async function processAdModerationAndMatch(
       continue;
     }
 
-    matchesFound += 1;
     const matchId = `mtc-${crypto.randomUUID()}`;
     const reverseMatchId = `mtc-${crypto.randomUUID()}`;
 
-    await env.DB.batch([
+    const visible = 'EXISTS (SELECT 1 FROM public_ads WHERE id=? AND revision=?) AND EXISTS (SELECT 1 FROM public_ads WHERE id=?)';
+    const [inserted] = await env.DB.batch([
       env.DB.prepare(
         `INSERT OR IGNORE INTO ad_matches (id, source_ad_id, matched_ad_id, score, notified)
-         VALUES (?, ?, ?, ?, 1)`,
-      ).bind(matchId, event.adId, counterpart.id, hit.score),
+         SELECT ?, ?, ?, ?, 1 WHERE ${visible}`,
+      ).bind(matchId, event.adId, counterpart.id, hit.score, ad.id, ad.revision, counterpart.id),
       env.DB.prepare(
         `INSERT OR IGNORE INTO ad_matches (id, source_ad_id, matched_ad_id, score, notified)
-         VALUES (?, ?, ?, ?, 1)`,
-      ).bind(reverseMatchId, counterpart.id, event.adId, hit.score),
+         SELECT ?, ?, ?, ?, 1 WHERE ${visible}`,
+      ).bind(reverseMatchId, counterpart.id, event.adId, hit.score, ad.id, ad.revision, counterpart.id),
     ]);
+    if (!inserted?.meta.changes) continue;
+    matchesFound += 1;
 
     // 4. Notificar en tiempo real a ambos usuarios vía Durable Object `ALERT_HUB` (RF-08)
     const alertForAuthor: MatchAlertDTO = {
@@ -159,10 +140,12 @@ export async function processAdModerationAndMatch(
     ]);
   }
 
+  await env.DB.prepare('UPDATE ads SET matched_revision=revision WHERE id=? AND revision=?')
+    .bind(ad.id, ad.revision).run();
   return {
     adId: event.adId,
     status: 'active',
-    reason: moderation.reason,
+    reason,
     matchesFound,
   };
 }

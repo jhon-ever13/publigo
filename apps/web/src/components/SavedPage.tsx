@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Bookmark, RefreshCw } from 'lucide-react';
 import type { AdDTO } from '@anunciaedge/shared';
-import { api } from '../lib/api.js';
+import { api, mediaUrl } from '../lib/api.js';
 import type { CatalogSearch } from '../lib/marketplace.js';
 import type { SavedSearch, SavedSearchCheck } from '../lib/savedMarketplace.js';
 import { WhatsAppContact } from './WhatsAppContact.js';
+import { isPublicAd } from '../lib/publicationTime.js';
 
 interface SavedPageProps {
   adIds: string[];
@@ -22,6 +23,11 @@ interface SavedPageProps {
 export function SavedPage({ adIds, searches, checks, checking, onRefreshChecks, onOpenAd, onRemoveAd, onOpenSearch, onRemoveSearch, onMarkSeen }: SavedPageProps) {
   const [ads, setAds] = useState<Array<{ id: string; ad?: AdDTO }> | null>(null);
   const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const reload = () => { if (!document.hidden) setRefresh((value) => value + 1); };
+    document.addEventListener('visibilitychange', reload);
+    return () => document.removeEventListener('visibilitychange', reload);
+  }, []);
 
   useEffect(() => {
     let current = true;
@@ -29,7 +35,7 @@ export function SavedPage({ adIds, searches, checks, checking, onRefreshChecks, 
     void Promise.all(adIds.map(async (id) => {
       try {
         const { data } = await api.getAd(id);
-        return data.ad.status === 'active' ? { id, ad: data.ad } : { id };
+        return isPublicAd(data.ad) ? { id, ad: data.ad } : { id };
       } catch {
         return { id };
       }
@@ -52,21 +58,23 @@ export function SavedPage({ adIds, searches, checks, checking, onRefreshChecks, 
         <h3 id="saved-ads" className="flex items-center gap-2 p-4 font-bold text-ink"><Bookmark aria-hidden="true" className="size-4" /> Avisos guardados</h3>
         {adIds.length === 0 && <p className="p-4 text-sm text-muted">Todavía no has guardado avisos.</p>}
         {adIds.length > 0 && !ads && <p role="status" className="p-4 text-sm text-muted">Cargando avisos…</p>}
-        {ads?.map(({ id, ad }) => (
+        {ads?.map(({ id, ad: savedAd }) => {
+          const ad = savedAd && isPublicAd(savedAd) ? savedAd : undefined;
+          return (
           <div key={id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             {ad ? <div className="flex min-w-0 items-center gap-3">
-              {ad.mediaUrls[0] && <img src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg object-cover" />}
+              {ad.mediaUrls[0] && <img src={mediaUrl(ad.mediaUrls[0])} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg object-cover" />}
               <div className="min-w-0">
                 <button type="button" onClick={() => onOpenAd(ad)} className="block wrap-anywhere text-left text-sm font-semibold text-ink hover:underline">{ad.title}</button>
                 <p className="mt-1 text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Solicitud'} · {ad.district}</p>
-                <p className="mt-1 text-sm font-bold text-ink">S/ {ad.pricePen.toFixed(2)}</p>
+                {ad.pricePen > 0 && <p className="mt-1 text-sm font-bold text-ink">S/ {ad.pricePen.toFixed(2)}</p>}
               </div>
-            </div> : <p className="text-sm text-muted">No se pudo cargar este aviso. Actualiza para volver a intentarlo.</p>}
+            </div> : <p className="text-sm text-muted">Aviso no disponible. Puedes actualizar para comprobarlo.</p>}
             <div className="flex flex-wrap items-center gap-2">{ad && <WhatsAppContact ad={ad} />}
               <button type="button" onClick={() => onRemoveAd(id)} aria-label={ad ? `Quitar ${ad.title} de guardados` : 'Quitar aviso de guardados'} className="min-h-11 px-2 text-sm font-semibold text-muted hover:underline">Quitar</button>
             </div>
           </div>
-        ))}
+        ); })}
       </section>
       <section aria-labelledby="saved-searches" className="pg-surface divide-y divide-line">
         <div className="p-4">

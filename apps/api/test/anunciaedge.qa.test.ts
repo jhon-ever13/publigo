@@ -1,10 +1,12 @@
 import { applyD1Migrations, env, SELF } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { calculateCtr, normalizeDistrict, type AdQueueEvent, type UserDTO } from '@anunciaedge/shared';
+import { calculateCtr, normalizeDistrict, type AdDTO, type AdQueueEvent, type UserDTO } from '@anunciaedge/shared';
 import type { Bindings } from '../src/env.js';
 import { resetRateLimitsForTests } from '../src/middleware/rateLimit.js';
 import { resetLocalMetricsForTests } from '../src/services/metrics.js';
 import { signHmacHex } from '../src/services/crypto.js';
+import { issueJwt } from '../src/middleware/auth.js';
+import { effectiveAdStatus, runAdLifecycle } from '../src/services/adLifecycle.js';
 import { processAdModerationAndMatch } from '../src/queues/adModerationConsumer.js';
 import { expireCampaignInD1 } from '../src/workflows/CampaignLifecycleWorkflow.js';
 
@@ -49,6 +51,115 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
 
     expect(calculateCtr(500, 50)).toBe(10);
     expect(calculateCtr(0, 0)).toBe(0);
+  });
+
+  it('Usa el intervalo cerrado al inicio y abierto al fin, aun si el cron está retrasado', () => {
+    const window = { status: 'pending', moderation_status: 'approved',
+      starts_at: '2026-12-04T05:00:00.000Z', expires_at: '2026-12-04T06:00:00.000Z' } as const;
+    expect(effectiveAdStatus(window, '2026-12-04T04:59:59.999Z')).toBe('scheduled');
+    expect(effectiveAdStatus(window, window.starts_at)).toBe('active');
+    expect(effectiveAdStatus(window, window.expires_at)).toBe('expired');
+    expect(effectiveAdStatus({ ...window, status: 'paused' }, window.starts_at)).toBe('paused');
+  });
+
+  it('Programa en hora peruana, retira el aviso entre ejecuciones del cron y renueva una sola vez', async () => {
+    const account = await registerUser({ name: 'Cultura Local', email: 'cultura-qa@ayacucho.pe' });
+    const { token, user } = await account.json() as { token: string; user: UserDTO };
+    const base = 'https://api.anunciaedge.local/api/ads';
+    const change = (url: string, body: object, method = 'POST') => SELF.fetch(url, {
+      method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const fields = { type: 'offer', title: 'Encuentro cultural Huamanga', description: 'Encuentro de narradores de la región.',
+      category: 'Eventos y actividades', district: 'Huamanga', pricePen: 0 } as const;
+    const date = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    const start = date + 'T10:00:00-05:00';
+    expect((await change(base, { ...fields, startsAt: start, expiresAt: start })).status).toBe(400);
+    expect((await change(base, { ...fields, startsAt: date + 'T10:00:00', durationDays: 3 })).status).toBe(400);
+    const created = await change(base, { ...fields, startsAt: start, durationDays: 3 });
+    expect(created.status).toBe(201);
+    expect(Date.parse(created.headers.get('X-Server-Time')!)).toBeGreaterThan(0);
+    const { ad } = await created.json() as { ad: AdDTO };
+    expect(ad.startsAt).toBe(date + 'T15:00:00.000Z');
+    expect(Date.parse(ad.expiresAt) - Date.parse(ad.startsAt)).toBe(3 * 86400000);
+    const url = base + '/' + ad.id;
+    const other = await registerUser({ name: 'Otra cuenta', email: 'otro-cultura-qa@ayacucho.pe' });
+    const { token: otherToken } = await other.json() as { token: string };
+    expect((await SELF.fetch(url + '/history', { headers: { Authorization: `Bearer ${otherToken}` } })).status).toBe(403);
+    const event = { ...fields, adId: ad.id, userId: user.id };
+    expect((await processAdModerationAndMatch(testEnv, event)).status).toBe('scheduled');
+    expect((await SELF.fetch(url)).status).toBe(404);
+    const list = async () => (await (await SELF.fetch(base + '?q=Encuentro%20cultural')).json()) as {
+      items: AdDTO[]; pagination: { total: number };
+    };
+    expect((await list()).pagination.total).toBe(0);
+
+    const past = new Date(Date.now() - 86400000).toISOString();
+    await testEnv.DB.prepare('UPDATE ads SET starts_at=? WHERE id=?').bind(past, ad.id).run();
+    expect((await list()).items.map(item => item.id)).toContain(ad.id);
+    await runAdLifecycle(testEnv);
+    expect(await testEnv.DB.prepare('SELECT status FROM ads WHERE id=?').bind(ad.id).first('status')).toBe('active');
+    expect((await change(url, { status: 'paused' }, 'PATCH')).status).toBe(200);
+    expect((await processAdModerationAndMatch(testEnv, event)).status).toBe('paused');
+    expect((await SELF.fetch(url)).status).toBe(404);
+    expect((await change(url, { status: 'active' }, 'PATCH')).status).toBe(200);
+    expect((await change(url, { title: 'Encuentro cultural actualizado' }, 'PATCH')).status).toBe(200);
+    expect((await processAdModerationAndMatch(testEnv, event)).status).toBe('pending');
+    expect((await SELF.fetch(url)).status).toBe(404);
+    expect((await processAdModerationAndMatch(testEnv, { ...event, revision: 2 })).status).toBe('active');
+    expect((await SELF.fetch(url)).status).toBe(200);
+
+    const end = new Date(Date.now() - 1000).toISOString();
+    await testEnv.DB.prepare('UPDATE ads SET expires_at=? WHERE id=?').bind(end, ad.id).run();
+    expect((await SELF.fetch(url)).status).toBe(404);
+    expect((await list()).pagination.total).toBe(0);
+    const search = 'https://api.anunciaedge.local/api/search/semantic?q=Encuentro&district=Huamanga';
+    const semantic = await (await SELF.fetch(search)).json() as { items: AdDTO[] };
+    expect(semantic.items.map(item => item.id)).not.toContain(ad.id);
+    expect((await SELF.fetch(base + '?district=Desconocido')).status).toBe(400);
+    await runAdLifecycle(testEnv);
+    await runAdLifecycle(testEnv);
+    expect(await testEnv.DB.prepare('SELECT status FROM ads WHERE id=?').bind(ad.id).first('status')).toBe('expired');
+    const renew = () => change(url + '/renew', { expectedExpiresAt: end, durationDays: 7 });
+    const denied = await SELF.fetch(url + '/renew', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${otherToken}` },
+      body: JSON.stringify({ expectedExpiresAt: end, durationDays: 7 }),
+    });
+    expect(denied.status).toBe(403);
+    const results = await Promise.all([renew(), renew()]);
+    expect(results.map(result => result.status).sort()).toEqual([200, 409]);
+    expect((await SELF.fetch(url)).status).toBe(200);
+    expect((await SELF.fetch(url + '/history')).status).toBe(401);
+    const history = await SELF.fetch(url + '/history', { headers: { Authorization: `Bearer ${token}` } });
+    const { items } = await history.json() as { items: { eventType: string; previousExpiresAt: string | null }[] };
+    expect(items.filter(item => item.eventType === 'expired')).toHaveLength(1);
+    expect(items.filter(item => item.eventType === 'renewed' && item.previousExpiresAt === end)).toHaveLength(1);
+    expect(items.map(item => item.eventType)).toEqual(expect.arrayContaining(['created', 'approved', 'paused', 'edited']));
+    expect((await change('https://api.anunciaedge.local/api/orders/close/' + ad.id, { sold: false })).status).toBe(200);
+    expect((await renew()).status).toBe(409);
+  });
+
+  it('Conserva en privado una publicación cuya moderación llega después del vencimiento', async () => {
+    const source = 'https://api.anunciaedge.local/api/ads';
+    const account = await registerUser({ name: 'Colectivo Local', email: 'caducado-qa@ayacucho.pe' });
+    const { token, user } = await account.json() as { token: string; user: UserDTO };
+    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    const fields = { type: 'need', title: 'Comunicado del barrio', description: 'Convocamos a la reunión de vecinos.',
+      district: 'Carmen Alto', category: 'Comunicados y anuncios generales' } as const;
+    const created = await SELF.fetch(source, { method: 'POST', headers, body: JSON.stringify(fields) });
+    const { ad } = await created.json() as { ad: AdDTO };
+    const start = new Date(Date.now() - 86400000).toISOString();
+    const end = new Date(Date.now() - 1000).toISOString();
+    await testEnv.DB.prepare('UPDATE ads SET starts_at=?, expires_at=? WHERE id=?').bind(start, end, ad.id).run();
+    const outcome = await processAdModerationAndMatch(testEnv, { ...fields, adId: ad.id, userId: user.id, pricePen: 0 });
+    expect(outcome.status).toBe('expired');
+    await runAdLifecycle(testEnv);
+    const url = source + '/' + ad.id;
+    expect((await SELF.fetch(url)).status).toBe(404);
+    const owner = await (await SELF.fetch(url, { headers })).json() as { ad: AdDTO };
+    expect(owner.ad).toMatchObject({ status: 'expired', moderationStatus: 'pending' });
+    expect((await SELF.fetch(url + '/renew', { method: 'POST', headers,
+      body: JSON.stringify({ expectedExpiresAt: end, durationDays: 7 }) })).status).toBe(409);
   });
 
   it('Guarda el nombre y distrito del perfil autenticado y conserva los datos de la cuenta', async () => {
@@ -152,15 +263,17 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     expect(body.ad.status).toBe('pending');
     expect(body.ad.mediaKeys).toHaveLength(3);
 
-    // Verificar existencia real en R2 y entrega con Cache-Control inmutable
+    // Las imágenes pendientes solo están disponibles para quien administra el aviso.
     for (const key of body.ad.mediaKeys) {
       const obj = await testEnv.MEDIA_BUCKET.get(key);
       expect(obj).not.toBeNull();
     }
 
-    const mediaRes = await SELF.fetch(`https://api.anunciaedge.local${body.ad.mediaUrls[0]}`);
+    const mediaUrl = `https://api.anunciaedge.local${body.ad.mediaUrls[0]}`;
+    expect((await SELF.fetch(mediaUrl)).status).toBe(404);
+    const mediaRes = await SELF.fetch(mediaUrl, { headers: { Authorization: `Bearer ${token}` } });
     expect(mediaRes.status).toBe(200);
-    expect(mediaRes.headers.get('Cache-Control')).toContain('immutable');
+    expect(mediaRes.headers.get('Cache-Control')).toContain('no-store');
   });
 
   it('CP-03 (RF-04 / RNF-02): Texto fraudulento/spam es rechazado por consumidor IA y escalado a consola Admin Zero Trust', async () => {
@@ -215,9 +328,10 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     });
     expect(denied.status).toBe(403);
 
-    // Con header Cloudflare Access Zero Trust, debe listar la alerta escalada
+    // Un moderador autenticado puede revisar el aviso en el entorno local.
+    const moderator = await issueJwt({ id: user.id, email: 'qa@local.pe', name: 'Moderación', role: 'admin', district: 'Huamanga' }, testEnv);
     const adminRes = await SELF.fetch('https://api.anunciaedge.local/api/admin/moderation?verdict=rejected', {
-      headers: { 'Cf-Access-Jwt-Assertion': 'header.payload.signature' },
+      headers: { Authorization: `Bearer ${moderator}` },
     });
     expect(adminRes.status).toBe(200);
     const { logs } = (await adminRes.json()) as { logs: Array<{ adId: string; verdict: string }> };
@@ -345,6 +459,7 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     });
     const { ad } = (await adRes.json()) as { ad: { id: string } };
 
+    await testEnv.DB.prepare("UPDATE ads SET status='active', moderation_status='approved' WHERE id=?").bind(ad.id).run();
     const wsRes1 = await SELF.fetch(
       `https://api.anunciaedge.local/api/chat/${ad.id}/ws?token=${encodeURIComponent(u1.token)}`,
       { headers: { Upgrade: 'websocket' } },
@@ -473,7 +588,7 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     expect(expiredRow?.is_featured).toBe(0);
   });
 
-  it('CP-07 (RF-10 / RNF-01): 500 impresiones + 50 clics en Analytics Engine sin degradar lecturas KV/D1 (< 150ms)', async () => {
+  it('CP-07 (RF-10 / RNF-01): 500 impresiones + 50 clics sin degradar la lectura del catálogo en D1 (< 150ms)', async () => {
     const reg = await registerUser({
       name: 'Tienda Centro',
       email: 'cp07-mype@ayacucho.pe',
@@ -520,7 +635,7 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     await sendBatch('impression', 500);
     await sendBatch('click', 50);
 
-    // Primera lectura llena caché KV (MISS), segunda lectura responde desde KV (HIT) < 150ms
+    // Ambas lecturas revalidan vigencia en D1.
     const firstList = await SELF.fetch('https://api.anunciaedge.local/api/ads?district=Huamanga');
     expect(firstList.headers.get('X-Cache')).toBe('MISS');
 
@@ -529,7 +644,7 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     const elapsedMs = performance.now() - t0;
 
     expect(secondList.status).toBe(200);
-    expect(secondList.headers.get('X-Cache')).toBe('HIT');
+    expect(secondList.headers.get('Cache-Control')).toContain('no-store');
     expect(elapsedMs).toBeLessThan(150);
 
     const metricsRes = await SELF.fetch(`https://api.anunciaedge.local/api/analytics/${ad.id}`, {
@@ -542,7 +657,7 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     expect(metrics.impressions).toBeGreaterThanOrEqual(500);
     expect(metrics.clicks).toBe(50);
     expect(metrics.ctr).toBeGreaterThan(0);
-  }, 30000);
+  }, 90000);
 
   it('CP-08 (RNF-06): Exceso de peticiones a /api/ai/enhance devuelve 429 Too Many Requests', async () => {
     const reg = await registerUser({

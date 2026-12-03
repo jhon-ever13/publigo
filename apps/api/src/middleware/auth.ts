@@ -9,7 +9,7 @@ export function getJwtSecret(env: Bindings): string {
   if (env.JWT_SECRET && env.JWT_SECRET.length >= 16) {
     return env.JWT_SECRET;
   }
-  if (env.ENVIRONMENT === 'production') {
+  if (env.ENVIRONMENT === 'production' || env.ENVIRONMENT === 'staging') {
     throw new Error('JWT_SECRET debe configurarse mediante wrangler secret put en producción');
   }
   return DEFAULT_DEV_JWT_SECRET;
