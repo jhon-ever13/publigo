@@ -7,7 +7,7 @@ import { findOppositeMatchesForAd, upsertAdVector } from '../services/vectors.js
 
 export interface ProcessedAdOutcome {
   adId: string;
-  status: 'active' | 'rejected';
+  status: 'active' | 'rejected' | 'expired';
   reason: string;
   matchesFound: number;
 }
@@ -43,15 +43,15 @@ export async function processAdModerationAndMatch(
   });
 
   if (!moderation.approved) {
-    await env.DB.prepare(
-      `UPDATE ads SET status = 'rejected', updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+    const updated = await env.DB.prepare(
+      `UPDATE ads SET status = 'rejected', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND closed_by_owner=0`,
     )
       .bind(event.adId)
       .run();
 
     return {
       adId: event.adId,
-      status: 'rejected',
+      status: updated.meta.changes ? 'rejected' : 'expired',
       reason: moderation.reason,
       matchesFound: 0,
     };
@@ -72,12 +72,13 @@ export async function processAdModerationAndMatch(
   });
 
   // 2. Activar anuncio en D1 e invalidar caché de catálogo en KV
-  await env.DB.prepare(
-    `UPDATE ads SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+  const updated = await env.DB.prepare(
+    `UPDATE ads SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND closed_by_owner=0`,
   )
     .bind(event.adId)
     .run();
 
+  if (!updated.meta.changes) return { adId: event.adId, status: 'expired', reason: 'Aviso cerrado', matchesFound: 0 };
   await invalidateCatalogCache(env, event.adId);
 
   // 3. Emparejamiento semántico con avisos del tipo opuesto (offer <-> need)

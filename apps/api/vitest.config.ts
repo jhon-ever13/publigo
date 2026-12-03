@@ -4,7 +4,7 @@ import { defineWorkersConfig, readD1Migrations } from '@cloudflare/vitest-pool-w
 export default defineWorkersConfig(async () => {
   const migrationsPath = path.join(__dirname, 'migrations');
   const migrations = await readD1Migrations(migrationsPath);
-  const schemaOnly = migrations.filter((m) => m.name.startsWith('0001_'));
+  const schemaOnly = migrations.filter((m) => !m.name.includes('_seed_'));
 
   return {
     test: {

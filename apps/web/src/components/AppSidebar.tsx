@@ -8,7 +8,7 @@ const catalogViews = [
   { id: 'need', label: 'Solicitudes', icon: Search },
 ] as const;
 
-export type AppSection = 'explore' | 'account' | 'mine' | 'boost' | 'saved';
+export type AppSection = 'explore' | 'account' | 'mine' | 'boost' | 'saved' | 'orders';
 
 interface SidebarProps {
   section: AppSection;
@@ -19,6 +19,8 @@ interface SidebarProps {
   onExplore: (view: AdType | '') => void;
   onAccount: () => void;
   onPublications: () => void;
+  onOrders: () => void;
+  pendingOrders: number;
   onSaved: () => void;
   unreadSearches: number;
   onPublish: () => void;
@@ -37,7 +39,7 @@ const appearances = [
 type Appearance = (typeof appearances)[number]['value'];
 
 export function AppSidebar({
-  section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onSaved, unreadSearches, onPublish, onAdmin,
+  section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onSaved, unreadSearches, onPublish, onAdmin, onOrders, pendingOrders,
 }: SidebarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
@@ -165,6 +167,10 @@ export function AppSidebar({
                 <Layers3 aria-hidden="true" className="size-5 shrink-0" /> Mis publicaciones
               </button>
             )}
+            {user && <button type="button" onClick={() => navigate(onOrders)} aria-current={section === 'orders' ? 'page' : undefined} className={`${navItem} ${section === 'orders' ? selected : idle}`}>
+              <Package aria-hidden="true" className="size-5 shrink-0" /> Mis pedidos
+              {pendingOrders > 0 && <span className="ml-auto rounded-md bg-accent-soft px-2 text-accent-ink" aria-label={`${pendingOrders} pedidos por revisar`}>{pendingOrders}</span>}
+            </button>}
             {user?.role === 'admin' && (
               <button type="button" onClick={() => navigate(onAdmin)} className={`${navItem} ${idle}`}>
                 <Shield aria-hidden="true" className="size-5 shrink-0" /> Administración

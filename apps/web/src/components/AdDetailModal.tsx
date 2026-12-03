@@ -10,6 +10,7 @@ import { api } from '../lib/api.js';
 import { publicAdContact } from '../lib/marketplace.js';
 import { WhatsAppContact } from './WhatsAppContact.js';
 import { ReportAd } from './ReportAd.js';
+import { RequestOrder } from './MarketOrders.js';
 
 interface AdDetailModalProps {
   ad: AdDTO | null;
@@ -19,6 +20,8 @@ interface AdDetailModalProps {
   onOpenRelated: (ad: AdDTO) => void;
   onOpenAdvertiser: (ad: AdDTO) => void;
   onPromote: (adId: string) => void;
+  onOrderLogin: () => void;
+  onOrderSent: () => void;
 }
 
 export function AdDetailModal({
@@ -29,6 +32,8 @@ export function AdDetailModal({
   onOpenRelated,
   onOpenAdvertiser,
   onPromote,
+  onOrderLogin,
+  onOrderSent,
 }: AdDetailModalProps) {
   const [matches, setMatches] = useState<AdMatchDTO[]>([]);
   const [metrics, setMetrics] = useState<AdAnalyticsDTO | null>(null);
@@ -179,6 +184,10 @@ export function AdDetailModal({
             </div>
           )}
         </div>
+
+        {!isOwner && ad.type === 'offer' && ad.status === 'active' && (currentUser
+          ? <RequestOrder adId={ad.id} onSent={onOrderSent} />
+          : <button className="pg-primary mb-4" onClick={onOrderLogin}>Ingresar para solicitar compra o servicio</button>)}
 
         {isOwner && ad.status === 'active' && (
           <button type="button" className="pg-primary mb-5" onClick={() => onPromote(ad.id)}>

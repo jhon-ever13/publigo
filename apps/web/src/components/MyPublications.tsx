@@ -42,7 +42,7 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean } | null>(null);
   const normalizedQuery = query.trim().toLocaleLowerCase('es-PE');
   const visibleAds = ads.filter((ad) =>
-    (!filter || ad.status === filter) &&
+    (!filter || (ad.closedByOwner ? 'closed' : ad.status) === filter) &&
     (!normalizedQuery || [ad.title, ad.category, ad.district].some((value) => value.toLocaleLowerCase('es-PE').includes(normalizedQuery))),
   );
 
@@ -63,6 +63,19 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
     } finally {
       setBusy(false);
     }
+  }
+
+  async function closeListing(ad: AdDTO, sold: boolean) {
+    if (busy || !window.confirm(`¿Cerrar «${ad.title}»? Se retirará del catálogo y se cancelarán los pedidos pendientes.`)) return;
+    setBusy(true);
+    try {
+      await api.closeListing(ad.id, sold);
+      onUpdated({ ...ad, status: 'expired', closedByOwner: true, sold });
+      setEditing(null);
+      setFeedback({ id: ad.id, message: 'Aviso cerrado y retirado del catálogo.' });
+    } catch (err) {
+      setFeedback({ id: ad.id, error: true, message: err instanceof Error ? err.message : 'No se pudo cerrar el aviso.' });
+    } finally { setBusy(false); }
   }
 
   function save(event: FormEvent<HTMLFormElement>, ad: AdDTO) {
@@ -110,6 +123,7 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
             Filtrar por estado
             <select value={filter} onChange={(event) => setFilter(event.target.value)} className="pg-field mt-1">
               <option value="">Todos los estados</option>
+              <option value="closed">Cerrados</option>
               {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
@@ -123,7 +137,7 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
                 <div className="min-w-0">
                   <p className="flex flex-wrap gap-2 text-xs font-bold text-muted">
                     <span className={ad.type === 'offer' ? 'text-accent-ink' : 'text-success-ink'}>{ad.type === 'offer' ? 'Oferta' : 'Solicitud'}</span>
-                    <span className={`rounded-full px-2 ${statusTones[ad.status]}`}>{statusLabels[ad.status]}</span>
+                    <span className={`rounded-full px-2 ${statusTones[ad.status]}`}>{ad.sold ? 'Vendido' : ad.closedByOwner ? (ad.type === 'need' ? 'Solicitud resuelta' : 'Oferta cerrada') : statusLabels[ad.status]}</span>
                   </p>
                   <h3 className="mt-1 wrap-anywhere text-lg font-extrabold text-ink">{ad.title}</h3>
                   <p className="mt-1 text-sm text-muted">{ad.district} · S/ {ad.pricePen.toFixed(2)}</p>
@@ -147,6 +161,10 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
                     ad.status === 'active' ? 'Publicación pausada.' : 'Publicación reactivada.',
                   )}>{ad.status === 'active' ? 'Pausar' : 'Reactivar'}</button>
                 )}
+                {(ad.status === 'active' || ad.status === 'paused') && <>
+                  {ad.type === 'offer' && <button type="button" disabled={busy} className={action} onClick={() => void closeListing(ad, true)}>Marcar vendido</button>}
+                  <button type="button" disabled={busy} className={action} onClick={() => void closeListing(ad, false)}>{ad.type === 'need' ? 'Ya no lo necesito' : 'Cerrar oferta'}</button>
+                </>}
                 <button type="button" onClick={() => onStats(ad)} className={action}><BarChart3 aria-hidden="true" className="size-4" /> Estadísticas</button>
                 <button type="button" disabled className={action} aria-describedby="delete-availability">Eliminar</button>
               </div>

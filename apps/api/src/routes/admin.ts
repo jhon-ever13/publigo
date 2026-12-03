@@ -103,23 +103,25 @@ adminRoutes.post('/moderation/:adId', async (c) => {
   const reviewerId = c.get('user')?.id ?? null;
   const logId = `mod-${crypto.randomUUID()}`;
 
-  await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE ads SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').bind(
+  const [changed] = await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE ads SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND closed_by_owner=0').bind(
       nextStatus,
       adId,
     ),
     c.env.DB.prepare(
       `INSERT INTO moderation_logs (id, ad_id, verdict, reason, ai_confidence, reviewed_by)
-       VALUES (?, ?, ?, ?, 1.0, ?)`,
+       SELECT ?, ?, ?, ?, 1.0, ? WHERE EXISTS (SELECT 1 FROM ads WHERE id=? AND closed_by_owner=0)`,
     ).bind(
       logId,
       adId,
       verdict,
       parsed.data.reason ?? `Revisión manual: ${parsed.data.decision}`,
       reviewerId,
+      adId,
     ),
   ]);
 
+  if (!changed?.meta.changes) return c.json({ error: 'El aviso ya no está disponible para revisión.' }, 409);
   await invalidateCatalogCache(c.env, adId);
   return c.json({ adId, status: nextStatus, logId });
 });

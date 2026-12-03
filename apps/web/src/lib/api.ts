@@ -6,6 +6,7 @@ import type {
   AdType,
   AyacuchoDistrict,
   CampaignDTO,
+  MarketOrder,
   MatchAlertDTO,
   ModerationLogDTO,
   UserDTO,
@@ -103,6 +104,24 @@ export function buildWsUrl(path: string): string {
 }
 
 export const api = {
+  orders() {
+    return request<{ items: MarketOrder[] }>('/api/orders');
+  },
+  pendingOrders() {
+    return request<{ total: number }>('/api/orders/pending-count');
+  },
+  sendOrder(order: Pick<MarketOrder, 'adId' | 'kind' | 'method' | 'details'>) {
+    return request('/api/orders', { method: 'POST', body: JSON.stringify(order) });
+  },
+  changeOrder(id: string, status: MarketOrder['status']) {
+    return request(`/api/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+  },
+  updateDelivery(id: string, note: string) {
+    return request(`/api/orders/${encodeURIComponent(id)}/delivery`, { method: 'PATCH', body: JSON.stringify({ note }) });
+  },
+  closeListing(id: string, sold: boolean) {
+    return request(`/api/orders/close/${encodeURIComponent(id)}`, { method: 'POST', body: JSON.stringify({ sold }) });
+  },
   register(payload: {
     name: string;
     email: string;

@@ -21,6 +21,7 @@ import { api, buildWsUrl, getStoredToken, SESSION_EXPIRED_EVENT, setStoredToken 
 import { AuthModal } from './components/AuthModal.js';
 import { PublishModal } from './components/PublishModal.js';
 import { AdDetailModal } from './components/AdDetailModal.js';
+import { OrdersPage } from './components/MarketOrders.js';
 import { ChatModal } from './components/ChatModal.js';
 import { AdminDrawer } from './components/AdminDrawer.js';
 import { AccountPage } from './components/AccountPage.js';
@@ -62,7 +63,27 @@ export function App() {
   const [showAlerts, setShowAlerts] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [authPurpose, setAuthPurpose] = useState<'sign-in' | 'publish' | 'contact' | null>(null);
+  const [authPurpose, setAuthPurpose] = useState<'sign-in' | 'publish' | 'contact' | 'order' | null>(null);
+  const [pendingOrders, setPendingOrders] = useState(0);
+  const [orderRefresh, setOrderRefresh] = useState(0);
+  useEffect(() => {
+    if (!user) { setPendingOrders(0); return; }
+    let current = true;
+    let running = false;
+    async function check() {
+      if (document.hidden || running) return;
+      running = true;
+      try {
+        const { data } = await api.pendingOrders();
+        if (current) setPendingOrders(data.total);
+      } catch { /* Conservar el último conteo hasta recuperar la conexión. */ }
+      finally { running = false; }
+    }
+    void check();
+    const timer = window.setInterval(check, 30000);
+    document.addEventListener('visibilitychange', check);
+    return () => { current = false; clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, [user?.id, orderRefresh]);
   const [pendingContact, setPendingContact] = useState<AdDTO | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -345,6 +366,8 @@ export function App() {
         onExplore={changeCatalogView}
         onAccount={() => user ? goToSection('account') : setAuthPurpose('sign-in')}
         onPublications={() => goToSection('mine')}
+        onOrders={() => goToSection('orders')}
+        pendingOrders={pendingOrders}
         onSaved={() => goToSection('saved')}
         unreadSearches={unreadSearches}
         onPublish={startPublishing}
@@ -460,6 +483,8 @@ export function App() {
           onRemoveSearch={saved.removeSearch}
           onMarkSeen={saved.markSearchSeen}
         />
+      ) : tab === 'orders' && user ? (
+        <OrdersPage userId={user.id} onChange={() => { setOrderRefresh((n) => n + 1); void loadCatalog(); }} />
       ) : tab === 'boost' && user ? (
         <BoostPage ads={myAds} adsStatus={myAdsStatus} initialAdId={boostAdId} onRetryAds={() => void loadMine()} onBack={() => goToSection('account')} />
       ) : tab === 'account' && user ? (
@@ -654,6 +679,8 @@ export function App() {
         }}
       />
       <AdDetailModal
+        onOrderLogin={() => setAuthPurpose('order')}
+        onOrderSent={() => { setSelectedAd(null); goToSection('orders'); setToast('Pedido enviado al anunciante.'); }}
         key={`detail:${selectedAd?.id ?? 'closed'}`}
         ad={selectedAd}
         currentUser={user}

@@ -10,6 +10,7 @@ import { chatRoutes } from './routes/chat.js';
 import { campaignsRoutes } from './routes/campaigns.js';
 import { analyticsRoutes } from './routes/analytics.js';
 import { adminRoutes } from './routes/admin.js';
+import { orderRoutes } from './routes/orders.js';
 import { handleAdEventsBatch } from './queues/adModerationConsumer.js';
 
 export { AdChatRoom } from './durable/AdChatRoom.js';
@@ -82,6 +83,7 @@ app.route('/api', chatRoutes);
 app.route('/api/campaigns', campaignsRoutes);
 app.route('/api/analytics', analyticsRoutes);
 app.route('/api/admin', adminRoutes);
+app.route('/api/orders', orderRoutes);
 
 app.notFound((c) => c.json({ error: 'Ruta no encontrada en AnunciaEdge API' }, 404));
 

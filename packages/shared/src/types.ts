@@ -26,6 +26,23 @@ export interface AdDTO {
   createdAt: string;
   updatedAt?: string;
   similarityScore?: number;
+  closedByOwner?: boolean;
+  sold?: boolean;
+}
+
+export interface MarketOrder {
+  id: string;
+  adId: string;
+  title: string;
+  sellerId: string;
+  seller: string;
+  buyer: string;
+  kind: 'purchase' | 'service';
+  method: 'agency' | 'meet' | 'service';
+  details: string;
+  deliveryNote: string;
+  amountPen: number;
+  status: 'pending' | 'unpaid' | 'accepted' | 'rejected' | 'cancelled' | 'completed';
 }
 
 export interface AdMatchDTO {

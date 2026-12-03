@@ -35,6 +35,8 @@ export interface AdRow {
   price_pen: number;
   status: AdDTO['status'];
   is_featured: number;
+  closed_by_owner?: number;
+  sold?: number;
   media_keys: string;
   created_at: string;
   updated_at?: string;
@@ -63,6 +65,8 @@ export function mapAdRowToDTO(row: AdRow, similarityScore?: number): AdDTO {
     pricePen: Number(row.price_pen),
     status: row.status,
     isFeatured: row.is_featured === 1,
+    closedByOwner: row.closed_by_owner === 1,
+    sold: row.sold === 1,
     mediaKeys,
     mediaUrls: mediaKeys.map((k) => `/api/media/${encodeURIComponent(k)}`),
     createdAt: row.created_at,
@@ -524,6 +528,9 @@ adsRoutes.post('/:id/pause', requireAuth, async (c) => {
   }
 
   const nextStatus = existing.status === 'paused' ? 'active' : 'paused';
+  if (existing.status !== 'active' && existing.status !== 'paused') {
+    return c.json({ error: 'Este aviso no admite cambios de disponibilidad.' }, 409);
+  }
   await c.env.DB.prepare(
     'UPDATE ads SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
   )
