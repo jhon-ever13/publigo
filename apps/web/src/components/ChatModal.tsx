@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Lock, Send, Wifi, X } from 'lucide-react';
 import type { AdDTO, ChatMessageDTO, UserDTO } from '@anunciaedge/shared';
 import { buildWsUrl } from '../lib/api.js';
+import { WhatsAppContact } from './WhatsAppContact.js';
 
 interface ChatModalProps {
   ad: AdDTO | null;
@@ -24,20 +25,22 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
     const ws = new WebSocket(buildWsUrl(`/api/chat/${encodeURIComponent(ad.id)}/ws`));
     wsRef.current = ws;
 
-    ws.onopen = () => setStatus('connected');
-    ws.onclose = () => setStatus('disconnected');
-    ws.onerror = () => setStatus('disconnected');
+    let current = true;
+    ws.onopen = () => { if (current) setStatus('connected'); };
+    ws.onclose = () => { if (current) setStatus('disconnected'); };
+    ws.onerror = () => { if (current) setStatus('disconnected'); };
 
     ws.onmessage = (evt) => {
+      if (!current) return;
       try {
         const frame = JSON.parse(String(evt.data)) as
           | { type: 'history'; messages: ChatMessageDTO[] }
           | { type: 'message'; message: ChatMessageDTO };
 
         if (frame.type === 'history') {
-          setMessages(frame.messages);
+          setMessages(Array.from(new Map(frame.messages.map((message) => [message.id, message])).values()));
         } else if (frame.type === 'message') {
-          setMessages((prev) => [...prev, frame.message]);
+          setMessages((prev) => [...prev.filter((message) => message.id !== frame.message.id), frame.message]);
         }
       } catch {
         // Ignorar frames no JSON
@@ -45,6 +48,7 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
     };
 
     return () => {
+      current = false;
       ws.close();
       wsRef.current = null;
     };
@@ -77,7 +81,7 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
               <span>·</span>
               <span className="inline-flex items-center gap-1">
                 <Wifi className="h-3 w-3" />
-                {status === 'connected' ? 'Durable Object activo' : status}
+                {status === 'connected' ? 'En línea' : status === 'connecting' ? 'Conectando…' : 'Sin conexión'}
               </span>
             </div>
           </div>
@@ -91,11 +95,11 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
           </button>
         </div>
 
+        {currentUser?.id !== ad.userId && <div className="px-4 [&:has(a)]:py-2"><WhatsAppContact ad={ad} /></div>}
         <div className="flex-1 space-y-2.5 overflow-y-auto bg-canvas p-4">
           {messages.length === 0 ? (
             <div className="rounded-xl bg-surface p-4 text-center text-xs text-quiet shadow-2xs">
-              Inicia la negociación directamente aquí. Los mensajes se guardan en el SQLite
-              embebido del Durable Object de este anuncio.
+              Escribe tu primera consulta sobre este aviso.
             </div>
           ) : (
             messages.map((m) => {

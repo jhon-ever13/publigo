@@ -123,9 +123,12 @@ export function useSavedSearchChecks(searches: SavedSearch[], userId?: string) {
     }
     void check();
     const timer = window.setInterval(() => void check(), 300_000);
+    const onVisible = () => { if (!document.hidden) void check(); };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       current = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [searches, refresh, userId]);
 

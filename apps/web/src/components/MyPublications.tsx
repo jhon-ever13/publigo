@@ -36,10 +36,15 @@ interface MyPublicationsProps {
 
 export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStats, onUpdated }: MyPublicationsProps) {
   const [filter, setFilter] = useState('');
+  const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ id: string; message: string; error?: boolean } | null>(null);
-  const visibleAds = filter ? ads.filter((ad) => ad.status === filter) : ads;
+  const normalizedQuery = query.trim().toLocaleLowerCase('es-PE');
+  const visibleAds = ads.filter((ad) =>
+    (!filter || ad.status === filter) &&
+    (!normalizedQuery || [ad.title, ad.category, ad.district].some((value) => value.toLocaleLowerCase('es-PE').includes(normalizedQuery))),
+  );
 
   async function update(ad: AdDTO, changes: Parameters<typeof api.updateAd>[1], message: string) {
     setBusy(true);
@@ -96,14 +101,21 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
       {status === 'ready' && ads.length === 0 && <p className="pg-surface p-5 text-sm text-muted">Aún no tienes publicaciones.</p>}
       {status === 'ready' && ads.length > 0 && (
         <>
-          <label className="block w-full max-w-xs text-sm font-semibold text-ink">
+          <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-semibold text-ink">
+            Buscar publicación
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Título, categoría o distrito" className="pg-field mt-1" />
+          </label>
+          <label className="block text-sm font-semibold text-ink">
             Filtrar por estado
             <select value={filter} onChange={(event) => setFilter(event.target.value)} className="pg-field mt-1">
               <option value="">Todos los estados</option>
               {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          {visibleAds.length === 0 && <p className="pg-surface p-5 text-sm text-muted">No tienes publicaciones en este estado.</p>}
+          </div>
+          <p role="status" className="text-sm text-muted">{visibleAds.length === 1 ? '1 publicación encontrada' : `${visibleAds.length} publicaciones encontradas`}</p>
+          {visibleAds.length === 0 && <div className="pg-surface p-5 text-sm text-muted">No encontramos publicaciones con esos filtros. <button type="button" onClick={() => { setFilter(''); setQuery(''); }} className="min-h-10 font-semibold underline">Limpiar filtros</button></div>}
           {visibleAds.map((ad) => (
             <article key={ad.id} className="pg-surface p-4 sm:p-5">
               <div className="flex items-start gap-3 sm:gap-4">

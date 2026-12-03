@@ -43,6 +43,9 @@ export interface ApiResult<T> {
   cacheHeader: string | null;
 }
 
+export type AdminAccount = UserDTO & { status: 'active' | 'suspended' };
+export type AccountAction = 'suspend' | 'reactivate' | 'delete' | 'recover';
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
   const token = getStoredToken();
   const headers = new Headers(init.headers);
@@ -238,22 +241,25 @@ export const api = {
     });
   },
 
-  simulateDevCampaignPayment(campaignId: string, amountPen: number) {
-    return request<{ campaign: CampaignDTO; workflowNotified: boolean }>(
-      `/api/campaigns/${encodeURIComponent(campaignId)}/webhook`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          paymentReference: `YAPE-${Date.now().toString(36).toUpperCase()}`,
-          status: 'paid',
-          amountPen,
-        }),
-      },
-    );
-  },
-
   myCampaigns() {
     return request<{ items: CampaignDTO[] }>('/api/campaigns/mine');
+  },
+
+  async adminAccounts(query: string, page: number) {
+    const params = new URLSearchParams({ q: query, page: String(page), limit: '20' });
+    const result = await request<{ items: AdminAccount[]; total: number }>(`/api/admin/users?${params}`);
+    if (!Array.isArray(result.data.items) || !Number.isInteger(result.data.total)) {
+      throw new Error('El servicio de gestión de cuentas aún no está disponible.');
+    }
+    return result.data;
+  },
+
+  async adminAccountAction(id: string, action: AccountAction) {
+    const path = `/api/admin/users/${encodeURIComponent(id)}`;
+    const result = action === 'delete'
+      ? await request<{ ok: boolean }>(path, { method: 'DELETE' })
+      : await request<{ ok: boolean }>(`${path}/${action}`, { method: 'POST' });
+    if (result.data.ok !== true) throw new Error('El servidor no confirmó la operación.');
   },
 
   getAnalytics(adId: string) {

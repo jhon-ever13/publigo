@@ -1,103 +1,135 @@
-import { useState } from 'react';
-import { ArrowLeft, Wallet, Zap } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Zap } from 'lucide-react';
+import { CAMPAIGN_PLANS, type AdDTO, type CampaignDTO, type CampaignDuration } from '@anunciaedge/shared';
+import { api } from '../lib/api.js';
+import { supportWhatsApp } from '../lib/marketplace.js';
 
-const amounts = [10, 25, 50, 100];
-const methods = [
-  { label: 'Yape', initial: 'Y', style: 'bg-match-soft text-match-ink' },
-  { label: 'Plin', initial: 'P', style: 'bg-info-soft text-info-ink' },
-];
-const soles = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN', currencyDisplay: 'narrowSymbol' });
-const selectionClass = 'flex cursor-pointer items-center gap-3 rounded-2xl border border-line p-3 text-sm font-semibold has-checked:border-amber-600 has-checked:bg-accent-soft sm:p-4';
+const price = new Intl.NumberFormat('es-PE', { style: 'currency', currency: 'PEN' });
+const shortDate = new Intl.DateTimeFormat('es-PE', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export function BoostPage({ onBack }: { onBack: () => void }) {
-  const [amount, setAmount] = useState('25');
-  const [customAmount, setCustomAmount] = useState('');
-  const [method, setMethod] = useState('Yape');
-  const total = Number(amount === 'custom' ? customAmount : amount);
-  const hasAmount = Number.isFinite(total) && total >= 5 && total <= 1000;
+interface BoostProps {
+  ads: AdDTO[];
+  adsStatus: 'loading' | 'ready' | 'error';
+  initialAdId: string;
+  onRetryAds: () => void;
+  onBack: () => void;
+}
+
+function campaignStatus(campaign: CampaignDTO) {
+  if (campaign.paymentStatus === 'pending') return 'Pendiente de pago';
+  if (campaign.paymentStatus === 'failed') return 'Pago fallido';
+  return campaign.expiresAt && Date.parse(campaign.expiresAt) <= Date.now() ? 'Finalizada' : 'Activa';
+}
+
+export function BoostPage({ ads, adsStatus, initialAdId, onRetryAds, onBack }: BoostProps) {
+  const activeAds = ads.filter((ad) => ad.status === 'active');
+  const [selection, setSelection] = useState(initialAdId);
+  const adId = activeAds.some((ad) => ad.id === selection) ? selection : activeAds[0]?.id ?? '';
+  const [days, setDays] = useState<CampaignDuration>(3);
+  const [campaigns, setCampaigns] = useState<CampaignDTO[]>([]);
+  const [refresh, setRefresh] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [notice, setNotice] = useState('');
+  const submitting = useRef(false);
+  const requestVersion = useRef(0);
+  const pending = campaigns.some((item) => item.paymentStatus === 'pending');
+
+  useEffect(() => {
+    let current = true;
+    const version = ++requestVersion.current;
+    api.myCampaigns().then(({ data }) => {
+      if (!current || version !== requestVersion.current) return;
+      setCampaigns(data.items);
+      setReady(true);
+      setLoadError('');
+    }).catch(() => {
+      if (current && version === requestVersion.current) { setReady(false); setLoadError('No se pudo consultar el estado de tus campañas.'); }
+    });
+    return () => { current = false; };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const update = () => { if (!document.hidden && !submitting.current) setRefresh((n) => n + 1); };
+    const timer = window.setInterval(update, 15000);
+    document.addEventListener('visibilitychange', update);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', update); };
+  }, [pending]);
+
+  const existing = campaigns.find((item) => item.adId === adId && ['Pendiente de pago', 'Activa'].includes(campaignStatus(item)));
+  async function createOrder() {
+    if (!adId || existing || !ready || submitting.current) return;
+    submitting.current = true;
+    requestVersion.current++;
+    setSaving(true);
+    setNotice('');
+    try {
+      const { data } = await api.createCampaign({ adId, daysDuration: days });
+      setCampaigns((previous) => [data.campaign, ...previous.filter((item) => item.id !== data.campaign.id)]);
+      setNotice('Orden creada. Puedes consultar su referencia en Mis campañas.');
+    } catch (error) {
+      setReady(false);
+      setNotice(error instanceof Error ? error.message : 'No se pudo crear la orden.');
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+      setRefresh((n) => n + 1);
+    }
+  }
 
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8">
-      <button type="button" onClick={onBack} className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-semibold text-muted hover:text-ink">
-        <ArrowLeft aria-hidden="true" className="size-4" /> Volver a Mi cuenta
-      </button>
-
-      <section className="pg-hero flex flex-wrap items-end justify-between gap-5 rounded-2xl border border-line p-5 sm:p-7">
-        <div>
-          <Zap aria-hidden="true" className="mb-3 size-9 rounded-xl bg-accent-soft p-2 text-ink" />
-          <h2 className="text-3xl font-extrabold tracking-tight">Recargar PubliGo Boost</h2>
-          <p className="mt-2 text-sm text-muted">Elige un monto para destacar tus avisos en Ayacucho.</p>
-        </div>
-        <dl className="rounded-lg border border-line bg-surface px-4 py-3">
-          <dt className="text-xs font-semibold text-muted">Saldo disponible</dt>
-          <dd className="mt-1 text-sm font-bold">Sin datos</dd>
-        </dl>
+    <main className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+      <button type="button" onClick={onBack} className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted"><ArrowLeft className="size-4" /> Volver a Mi cuenta</button>
+      <header className="mb-6">
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink">Destacar un aviso</h1>
+        <p className="mt-2 text-sm text-muted">Cuando se confirma el pago, tu aviso aparece entre los primeros del catálogo durante el plazo elegido.</p>
+      </header>
+      <section className="pg-surface space-y-5 p-5 sm:p-6">
+        {adsStatus === 'loading' ? <p role="status">Cargando tus avisos…</p>
+          : adsStatus === 'error' ? <button className="pg-primary" onClick={onRetryAds}>Volver a cargar mis avisos</button>
+          : !adId ? <p className="text-muted">Necesitas un aviso activo para crear una campaña.</p> : <>
+            <label className="block text-sm font-semibold">Aviso que quieres destacar
+              <select className="pg-field mt-2" value={adId} disabled={saving} onChange={(event) => { setSelection(event.target.value); setNotice(''); }}>
+                {activeAds.map((ad) => <option key={ad.id} value={ad.id}>{ad.title}</option>)}
+              </select>
+            </label>
+            <fieldset disabled={saving} className="grid gap-2 sm:grid-cols-3">
+              <legend className="mb-2 text-sm font-semibold">Duración de la campaña</legend>
+              {Object.values(CAMPAIGN_PLANS).map((plan) => (
+                <label key={plan.days} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 has-checked:border-accent-line has-checked:bg-accent-soft">
+                  <input type="radio" name="boost-plan" checked={days === plan.days} onChange={() => setDays(plan.days)} />
+                  <span><strong className="block">{plan.days} días</strong><span className="text-sm text-muted">{price.format(plan.amountPen)}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            <p className="text-sm text-muted">Crear la orden genera una referencia y registra el importe pendiente. El plazo empieza cuando PubliGo recibe la confirmación del pago.</p>
+            {existing ? <p className="text-sm text-muted">Este aviso ya tiene una campaña {campaignStatus(existing).toLowerCase()}. Consulta sus detalles más abajo.</p> :
+              <button className="pg-primary" disabled={!ready || saving} onClick={() => void createOrder()}><Zap className="size-4" /> {saving ? 'Creando orden…' : `Crear orden por ${price.format(CAMPAIGN_PLANS[days].amountPen)}`}</button>}
+          </>}
+        {notice && <p role="status" className="text-sm">{notice}</p>}
       </section>
 
-      <div className="mt-5 grid items-start gap-5 md:grid-cols-[1fr_19rem]">
-        <div className="space-y-5">
-          <fieldset className="pg-surface min-w-0 p-5 sm:p-6" aria-labelledby="boost-amount-title">
-            <h3 id="boost-amount-title" className="mb-3 text-lg font-extrabold text-ink">Monto a recargar</h3>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3">
-              {amounts.map((option) => (
-                <label key={option} className={selectionClass}>
-                  <input type="radio" name="boost-amount" checked={amount === String(option)} onChange={() => setAmount(String(option))} className="accent-amber-700" />
-                  {soles.format(option)}
-                </label>
-              ))}
-              <label className={`${selectionClass} col-span-2`}>
-                <input type="radio" name="boost-amount" checked={amount === 'custom'} onChange={() => setAmount('custom')} className="accent-amber-700" />
-                Otro monto
-              </label>
-            </div>
-            {amount === 'custom' && (
-              <label className="mt-3 block text-sm font-semibold text-ink">
-                Monto en soles
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min={5}
-                  max={1000}
-                  step="0.01"
-                  value={customAmount}
-                  onChange={(event) => setCustomAmount(event.target.value)}
-                  aria-describedby="boost-custom-hint"
-                  className="pg-field mt-1.5 block"
-                />
-                <span id="boost-custom-hint" className="mt-1.5 block text-xs font-normal text-muted">Entre S/ 5 y S/ 1000.</span>
-              </label>
-            )}
-          </fieldset>
-
-          <fieldset className="pg-surface min-w-0 p-5 sm:p-6" aria-labelledby="boost-method-title">
-            <h3 id="boost-method-title" className="mb-3 text-lg font-extrabold text-ink">Método de pago</h3>
-            <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
-              {methods.map(({ label, initial, style }) => (
-                <label key={label} className={selectionClass}>
-                  <span aria-hidden="true" className={`grid size-9 place-items-center rounded-xl ${style}`}>{initial}</span>
-                  {label}
-                  <input type="radio" name="boost-method" checked={method === label} onChange={() => setMethod(label)} className="ml-auto accent-amber-700" />
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-
-        <section aria-labelledby="boost-summary" className="pg-surface p-5 sm:p-6">
-          <h3 id="boost-summary" className="flex items-center gap-2 text-lg font-extrabold text-ink">
-            <Wallet aria-hidden="true" className="size-5 text-accent-ink" /> Resumen de recarga
-          </h3>
-          <dl aria-live="polite" className="my-4 space-y-3 text-sm">
-            <div className="flex justify-between gap-2 text-muted">
-              <dt>Método</dt><dd className="font-semibold">{method}</dd>
-            </div>
-            <div className="flex justify-between gap-2 border-t border-line pt-3 text-base font-bold text-ink">
-              <dt>Total de ejemplo</dt><dd>{hasAmount ? soles.format(total) : '—'}</dd>
-            </div>
-          </dl>
-          <p className="rounded-xl bg-subtle px-3 py-2 text-sm text-muted">Vista previa. Los pagos y el saldo de Boost todavía no están habilitados en esta pantalla.</p>
-        </section>
-      </div>
+      <section className="mt-6">
+        <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-xl font-bold">Mis campañas</h2><button disabled={saving} className="min-h-11 text-sm font-semibold underline disabled:opacity-50" onClick={() => setRefresh((n) => n + 1)}>Actualizar estado</button></div>
+        {loadError && <p role="alert" className="text-sm text-danger-ink">{loadError}</p>}
+        {!ready && !loadError && <p role="status">Consultando campañas…</p>}
+        {ready && !campaigns.length && <p className="text-sm text-muted">Todavía no has creado campañas.</p>}
+        <ul className="space-y-3">{campaigns.map((campaign) => {
+          const status = campaignStatus(campaign);
+          const support = supportWhatsApp(`Hola, necesito información para pagar mi campaña de PubliGo. Referencia ${campaign.id}.`);
+          return <li key={campaign.id} className="pg-surface p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="font-bold">{ads.find((ad) => ad.id === campaign.adId)?.title ?? 'Aviso de la campaña'}</h3><span className="rounded-lg bg-subtle px-2 py-1 text-xs font-semibold">{status}</span></div>
+            <p className="mt-1 text-sm">{campaign.daysDuration} días · {price.format(campaign.amountPen)}</p>
+            <p className="mt-1 break-all text-xs text-muted">Referencia {campaign.id}</p>
+            {campaign.expiresAt && Number.isFinite(Date.parse(campaign.expiresAt)) && <p className="mt-2 text-sm">Fin de campaña · {shortDate.format(new Date(campaign.expiresAt))}</p>}
+            {campaign.paymentStatus === 'pending' && (support ?
+              <a href={support} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-success-ink underline">Consultar pago por WhatsApp</a> :
+              <p className="mt-2 text-sm text-muted">El cobro en línea aún no está habilitado. Conserva la referencia para consultar con PubliGo.</p>)}
+          </li>;
+        })}</ul>
+      </section>
     </main>
   );
 }

@@ -31,7 +31,7 @@ import { AppSidebar, type AppSection } from './components/AppSidebar.js';
 import { AdvertiserProfile } from './components/AdvertiserProfile.js';
 import { SavedPage } from './components/SavedPage.js';
 import { WhatsAppContact } from './components/WhatsAppContact.js';
-import { catalogParams, emptyCatalogFilters, hasPriceOrOrder, publicAdContact, searchAllAds, type CatalogSearch } from './lib/marketplace.js';
+import { catalogParams, emptyCatalogFilters, hasPriceOrOrder, loadContactPhone, publicAdContact, searchAllAds, storeContactPhone, type CatalogSearch } from './lib/marketplace.js';
 import { useSavedMarketplace, useSavedSearchChecks } from './lib/savedMarketplace.js';
 
 const catalogPageSize = 18;
@@ -41,6 +41,7 @@ export function App() {
   const [tab, setTab] = useState<AppSection>('explore');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phone, setPhone] = useState('');
+  const [boostAdId, setBoostAdId] = useState('');
   const [ads, setAds] = useState<AdDTO[]>([]);
   const [myAds, setMyAds] = useState<AdDTO[]>([]);
   const [myAdsStatus, setMyAdsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -88,6 +89,7 @@ export function App() {
         if (!data.user?.id) throw new Error('Respuesta de sesión inválida.');
         restored = true;
         setUser(data.user);
+        setPhone(loadContactPhone(data.user.id));
       } catch {
         if (current && getStoredToken() === token) {
           setToast('No se pudo comprobar tu sesión. Vuelve a intentarlo cuando se restablezca la conexión.');
@@ -117,9 +119,9 @@ export function App() {
           | { type: 'alerts_init'; alerts: MatchAlertDTO[] }
           | { type: 'alert'; alert: MatchAlertDTO };
         if (frame.type === 'alerts_init') {
-          setAlerts(frame.alerts);
+          setAlerts(Array.from(new Map(frame.alerts.map((alert) => [alert.id, alert])).values()));
         } else if (frame.type === 'alert') {
-          setAlerts((prev) => [frame.alert, ...prev]);
+          setAlerts((prev) => [frame.alert, ...prev.filter((alert) => alert.id !== frame.alert.id)]);
           setToast(`Nuevo match (${Math.round(frame.alert.score * 100)}%): ${frame.alert.matchedTitle}`);
         }
       } catch {
@@ -192,7 +194,7 @@ export function App() {
   }, [searchQuery, appliedQuery]);
 
   useEffect(() => {
-    if (tab === 'mine' || tab === 'account') {
+    if (tab === 'mine' || tab === 'account' || tab === 'boost') {
       void loadMine();
     }
   }, [tab, loadMine]);
@@ -325,7 +327,7 @@ export function App() {
     setToast('Perfil actualizado.');
   }
 
-  const othersAds = ads.filter((ad) => ad.userId !== user?.id);
+  const othersAds = Array.from(new Map(ads.map((ad) => [ad.id, ad])).values()).filter((ad) => ad.userId !== user?.id);
   const totalForPagination = clientSearch ? othersAds.length : catalogTotal;
   const currentPage = Math.min(catalogPage, Math.max(1, Math.ceil(totalForPagination / catalogPageSize)));
   const displayedAds = clientSearch ? othersAds.slice((currentPage - 1) * catalogPageSize, currentPage * catalogPageSize) : othersAds;
@@ -459,7 +461,7 @@ export function App() {
           onMarkSeen={saved.markSearchSeen}
         />
       ) : tab === 'boost' && user ? (
-        <BoostPage onBack={() => goToSection('account')} />
+        <BoostPage ads={myAds} adsStatus={myAdsStatus} initialAdId={boostAdId} onRetryAds={() => void loadMine()} onBack={() => goToSection('account')} />
       ) : tab === 'account' && user ? (
         <AccountPage
           key={`account:${user.id}`}
@@ -467,8 +469,12 @@ export function App() {
           ads={myAds}
           adsStatus={myAdsStatus}
           phone={phone}
-          onPhoneChange={setPhone}
-          onOpenBoost={() => goToSection('boost')}
+          onPhoneChange={(value) => {
+            setPhone(value);
+            const stored = storeContactPhone(user.id, value);
+            setToast(stored ? 'Contacto actualizado.' : 'El navegador solo permite guardar el contacto durante esta sesión.');
+          }}
+          onOpenBoost={() => { setBoostAdId(''); goToSection('boost'); }}
           onExplore={() => goToSection('explore')}
           onOpenAds={() => goToSection('mine')}
           onLogout={clearSession}
@@ -622,7 +628,8 @@ export function App() {
           setPendingContact(null);
           setMyAds((prev) => (user?.id === account.id ? prev : []));
           setUser(account);
-          setPhone(contactPhone);
+          if (contactPhone) storeContactPhone(account.id, contactPhone);
+          setPhone(contactPhone || loadContactPhone(account.id));
           if (authPurpose === 'sign-in') goToSection('account');
           if (authPurpose === 'publish') setPublishOpen(true);
           if (authPurpose === 'contact' && pendingContact && pendingContact.userId !== account.id) {
@@ -652,9 +659,10 @@ export function App() {
         onOpenChat={startContact}
         onOpenRelated={openCatalogAd}
         onOpenAdvertiser={(ad) => setAdvertiser({ id: ad.userId, name: ad.authorName ?? 'Anunciante' })}
-        onRefreshCatalog={() => {
-          void loadCatalog();
-          void loadMine();
+        onPromote={(adId) => {
+          setSelectedAd(null);
+          setBoostAdId(adId);
+          goToSection('boost');
         }}
       />
       {advertiser && (
@@ -665,7 +673,7 @@ export function App() {
       )}
       <ChatModal ad={chatAd} currentUser={user} onClose={() => setChatAd(null)} />
       {adminOpen && user?.role === 'admin' && (
-        <AdminDrawer onClose={() => setAdminOpen(false)} onReviewed={() => void loadCatalog()} />
+        <AdminDrawer currentUserId={user.id} onClose={() => setAdminOpen(false)} onReviewed={() => void loadCatalog()} />
       )}
     </div>
   );

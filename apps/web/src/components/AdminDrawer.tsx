@@ -12,7 +12,10 @@ import {
 } from '@anunciaedge/shared';
 import { api } from '../lib/api.js';
 
+import { AdminAccounts } from './AdminAccounts.js';
+
 interface AdminDrawerProps {
+  currentUserId: string;
   onClose: () => void;
   onReviewed: () => void;
 }
@@ -171,7 +174,7 @@ function AdminPublications() {
   );
 }
 
-export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
+export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerProps) {
   const [section, setSection] = useState<(typeof sections)[number]['id']>('overview');
   const [logs, setLogs] = useState<ModerationLogDTO[]>([]);
   const [publicationStatus, setPublicationStatus] = useState<AdDTO['status']>('active');
@@ -274,7 +277,7 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
         </nav>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          {section !== 'reports' && (
+          {section !== 'reports' && section !== 'users' && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               {loading && <span role="status" className="text-sm text-muted">Actualizando panel…</span>}
               {!loading && error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger-ink">{error}</p>}
@@ -321,16 +324,7 @@ export function AdminDrawer({ onClose, onReviewed }: AdminDrawerProps) {
             </section>
           )}
 
-          {section === 'users' && (
-            <section aria-labelledby="admin-users" className="pg-surface p-5">
-              <h3 id="admin-users" className="text-xl font-extrabold text-ink">Usuarios</h3>
-              <dl className="my-4 w-fit rounded-2xl bg-subtle px-4 py-3">
-                <dt className="text-sm font-semibold text-muted">Usuarios registrados</dt>
-                <dd className="text-2xl font-extrabold text-ink">{overview ? numberFormat.format(overview.usersTotal) : '—'}</dd>
-              </dl>
-              <p className="text-sm text-muted">El listado de cuentas individuales está pendiente de integración.</p>
-            </section>
-          )}
+          {section === 'users' && <AdminAccounts currentUserId={currentUserId} registered={overview?.usersTotal} onChanged={() => { void loadData(); onReviewed(); }} />}
 
           {section === 'publications' && (
             <section aria-labelledby="admin-publications" className="space-y-4">

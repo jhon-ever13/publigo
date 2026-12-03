@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BarChart3, Flame, MapPin, MessageCircle, Sparkles, X } from 'lucide-react';
 import {
-  CAMPAIGN_PLANS,
   type AdAnalyticsDTO,
   type AdDTO,
   type AdMatchDTO,
@@ -19,7 +18,7 @@ interface AdDetailModalProps {
   onOpenChat: (ad: AdDTO) => void;
   onOpenRelated: (ad: AdDTO) => void;
   onOpenAdvertiser: (ad: AdDTO) => void;
-  onRefreshCatalog: () => void;
+  onPromote: (adId: string) => void;
 }
 
 export function AdDetailModal({
@@ -29,20 +28,17 @@ export function AdDetailModal({
   onOpenChat,
   onOpenRelated,
   onOpenAdvertiser,
-  onRefreshCatalog,
+  onPromote,
 }: AdDetailModalProps) {
   const [matches, setMatches] = useState<AdMatchDTO[]>([]);
   const [metrics, setMetrics] = useState<AdAnalyticsDTO | null>(null);
   const [metricsError, setMetricsError] = useState(false);
-  const [campaignFeedback, setCampaignFeedback] = useState<string | null>(null);
-  const [promoting, setPromoting] = useState(false);
 
   const isOwner = Boolean(ad && currentUser && ad.userId === currentUser.id);
 
   useEffect(() => {
     if (!ad) return;
     let current = true;
-    setCampaignFeedback(null);
     setMatches([]);
     setMetrics(null);
     setMetricsError(false);
@@ -69,25 +65,6 @@ export function AdDetailModal({
       : [];
   });
 
-  async function handleStartCampaign(days: 3 | 7 | 15) {
-    if (!ad) return;
-    setPromoting(true);
-    setCampaignFeedback(null);
-    try {
-      const created = await api.createCampaign({ adId: ad.id, daysDuration: days });
-      const campaign = created.data.campaign;
-      // En entorno local se confirma el webhook inmediatamente para demostrar Workflows + D1 + KV
-      await api.simulateDevCampaignPayment(campaign.id, campaign.amountPen);
-      setCampaignFeedback(
-        `Campaña de ${days} días activada vía Cloudflare Workflows (is_featured=1 e invalidación KV completada).`,
-      );
-      onRefreshCatalog();
-    } catch (err) {
-      setCampaignFeedback(err instanceof Error ? err.message : 'No se pudo activar la campaña');
-    } finally {
-      setPromoting(false);
-    }
-  }
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
@@ -160,7 +137,7 @@ export function AdDetailModal({
 
         {ad.mediaUrls.length > 0 && (
           <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {ad.mediaUrls.map((url) => (
+            {Array.from(new Set(ad.mediaUrls)).map((url) => (
               <img
                 key={url}
                 src={url}
@@ -199,34 +176,10 @@ export function AdDetailModal({
           )}
         </div>
 
-        {/* Destacar campaña con Cloudflare Workflows (RF-09) */}
-        {isOwner && (
-          <div className="mb-5 rounded-2xl border border-accent-line bg-accent-soft/50 p-4">
-            <p className="mb-2 text-xs font-bold text-accent-ink">
-              Impulsar este anuncio con Cloudflare Workflows
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {Object.values(CAMPAIGN_PLANS).map((plan) => (
-                <button
-                  key={plan.days}
-                  type="button"
-                  disabled={promoting}
-                  onClick={() => handleStartCampaign(plan.days)}
-                  className="rounded-xl border border-accent-line bg-surface p-2.5 text-center transition hover:border-amber-500 disabled:opacity-50"
-                >
-                  <p className="text-xs font-bold text-ink">{plan.days} días</p>
-                  <p className="text-sm font-extrabold text-accent-ink">
-                    S/ {plan.amountPen.toFixed(2)}
-                  </p>
-                </button>
-              ))}
-            </div>
-            {campaignFeedback && (
-              <p className="mt-2.5 rounded-xl bg-surface px-3 py-2 text-xs font-medium text-success-ink">
-                {campaignFeedback}
-              </p>
-            )}
-          </div>
+        {isOwner && ad.status === 'active' && (
+          <button type="button" className="pg-primary mb-5" onClick={() => onPromote(ad.id)}>
+            <Flame aria-hidden="true" className="size-4" /> Gestionar promoción
+          </button>
         )}
 
         {/* Coincidencias semánticas Vectorize (RF-05) */}

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { AYACUCHO_DISTRICTS, type AdDTO, type UserDTO } from '@anunciaedge/shared';
 import { PhoneField } from './PhoneField.js';
+import { supportWhatsApp } from '../lib/marketplace.js';
 
 const accountLabels = { client: 'Cuenta personal', mype: 'Cuenta MYPE', admin: 'Administración' };
 const localDate = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' });
@@ -33,6 +34,8 @@ export function AccountPage({
   const [district, setDistrict] = useState(user.district);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [contactDraft, setContactDraft] = useState(phone);
+  const support = supportWhatsApp('Hola, necesito información sobre mi cuenta de PubliGo.');
 
   const initials = user.name.trim().split(/\s+/u).slice(0, 2)
     .map((part) => Array.from(part)[0] ?? '').join('').toLocaleUpperCase('es-PE');
@@ -132,17 +135,21 @@ export function AccountPage({
           <h3 id="account-contact" className="flex items-center gap-2 text-lg font-extrabold text-ink">
             <Smartphone aria-hidden="true" className="size-5 text-accent-ink" /> Contacto para tus avisos
           </h3>
-          <p className="mb-4 mt-1 text-sm text-muted">El celular solo se muestra en esta vista previa y se borra al recargar la página.</p>
-          <PhoneField value={phone} onChange={onPhoneChange} />
+          <p className="mb-4 mt-1 text-sm text-muted">Guarda tu WhatsApp en este navegador. Al publicar, tú eliges qué avisos mostrarán el botón de contacto.</p>
+          <form onSubmit={(event) => { event.preventDefault(); onPhoneChange(contactDraft); }}>
+            <PhoneField value={contactDraft} onChange={setContactDraft} />
+            <button disabled={contactDraft === phone} className="mt-3 min-h-11 rounded-lg border border-line px-3 text-sm font-semibold disabled:opacity-50">Guardar contacto</button>
+          </form>
+          {support && <a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-success-ink underline" href={support} target="_blank" rel="noopener noreferrer">Consultar a PubliGo por WhatsApp</a>}
         </section>
 
         <section aria-labelledby="account-boost" className="pg-surface flex flex-col items-start border-accent-line bg-accent-soft p-5 sm:p-6">
           <h3 id="account-boost" className="flex items-center gap-2 text-lg font-extrabold text-ink">
             <Zap aria-hidden="true" className="size-5 text-accent-ink" /> PubliGo Boost
           </h3>
-          <p className="mb-4 mt-1 text-sm text-muted">Consulta cómo se verá la recarga para destacar tus avisos.</p>
+          <p className="mb-4 mt-1 text-sm text-muted">Dale prioridad a un aviso en el catálogo y consulta hasta cuándo estará destacado.</p>
           <button type="button" onClick={onOpenBoost} className="mt-auto inline-flex min-h-11 items-center gap-2 rounded-xl bg-strong px-4 text-sm font-bold text-on-strong hover:bg-strong/85">
-            Ver recarga <ArrowRight aria-hidden="true" className="size-4" />
+            Gestionar campañas <ArrowRight aria-hidden="true" className="size-4" />
           </button>
         </section>
       </div>

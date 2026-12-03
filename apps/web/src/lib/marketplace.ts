@@ -79,9 +79,29 @@ export function withPublicWhatsApp(description: string, phone: string) {
   return phone ? `${text}\n\nWhatsApp: +51 ${phone}` : text;
 }
 
-export function whatsAppUrl(ad: Pick<AdDTO, 'description' | 'title'>) {
+export function whatsAppUrl(ad: Pick<AdDTO, 'description' | 'title' | 'type'>) {
   const { phone } = publicAdContact(ad.description);
   if (!phone) return null;
-  const text = encodeURIComponent(`Hola, vi tu aviso «${ad.title}» en PubliGo. ¿Podemos conversar?`);
+  const question = ad.type === 'offer' ? '¿Sigue disponible?' : '¿Sigues buscando? Puedo darte más información.';
+  const text = encodeURIComponent(`Hola, vi tu aviso «${ad.title}» en PubliGo. ${question}`);
   return `https://wa.me/51${phone}?text=${text}`;
+}
+
+export function supportWhatsApp(message: string) {
+  const number = String(import.meta.env.VITE_SUPPORT_WHATSAPP ?? '').replace(/[\s()+-]/gu, '');
+  if (!/^[1-9]\d{7,14}$/u.test(number)) return null;
+  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+}
+
+export function loadContactPhone(userId: string) {
+  try { return localStorage.getItem(`publigo:contact:${userId}`) ?? ''; }
+  catch { return ''; }
+}
+
+export function storeContactPhone(userId: string, phone: string) {
+  try {
+    if (phone) localStorage.setItem(`publigo:contact:${userId}`, phone);
+    else localStorage.removeItem(`publigo:contact:${userId}`);
+    return true;
+  } catch { return false; }
 }

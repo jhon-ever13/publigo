@@ -4,6 +4,7 @@ import type { AdDTO } from '@anunciaedge/shared';
 import { api } from '../lib/api.js';
 import type { CatalogSearch } from '../lib/marketplace.js';
 import type { SavedSearch, SavedSearchCheck } from '../lib/savedMarketplace.js';
+import { WhatsAppContact } from './WhatsAppContact.js';
 
 interface SavedPageProps {
   adIds: string[];
@@ -53,8 +54,17 @@ export function SavedPage({ adIds, searches, checks, checking, onRefreshChecks, 
         {adIds.length > 0 && !ads && <p role="status" className="p-4 text-sm text-muted">Cargando avisos…</p>}
         {ads?.map(({ id, ad }) => (
           <div key={id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            {ad ? <button type="button" onClick={() => onOpenAd(ad)} className="text-left text-sm font-semibold text-ink hover:underline">{ad.title} · S/ {ad.pricePen.toFixed(2)}</button> : <p className="text-sm text-muted">Aviso no disponible en este momento.</p>}
-            <button type="button" onClick={() => onRemoveAd(id)} className="min-h-10 px-2 text-sm font-semibold text-muted hover:underline">Quitar</button>
+            {ad ? <div className="flex min-w-0 items-center gap-3">
+              {ad.mediaUrls[0] && <img src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg object-cover" />}
+              <div className="min-w-0">
+                <button type="button" onClick={() => onOpenAd(ad)} className="block wrap-anywhere text-left text-sm font-semibold text-ink hover:underline">{ad.title}</button>
+                <p className="mt-1 text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Solicitud'} · {ad.district}</p>
+                <p className="mt-1 text-sm font-bold text-ink">S/ {ad.pricePen.toFixed(2)}</p>
+              </div>
+            </div> : <p className="text-sm text-muted">No se pudo cargar este aviso. Actualiza para volver a intentarlo.</p>}
+            <div className="flex flex-wrap items-center gap-2">{ad && <WhatsAppContact ad={ad} />}
+              <button type="button" onClick={() => onRemoveAd(id)} aria-label={ad ? `Quitar ${ad.title} de guardados` : 'Quitar aviso de guardados'} className="min-h-11 px-2 text-sm font-semibold text-muted hover:underline">Quitar</button>
+            </div>
           </div>
         ))}
       </section>

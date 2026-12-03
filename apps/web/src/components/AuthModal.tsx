@@ -166,7 +166,7 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
               </div>
               <div>
                 <PhoneField value={phone} onChange={setPhone} required />
-                <p className="mt-1 text-xs text-muted">En esta vista previa se borra al cerrar sesión o recargar la página.</p>
+                <p className="mt-1 text-xs text-muted">Se guarda en este navegador para tus próximos avisos. Tú eliges cuándo compartirlo.</p>
               </div>
             </>
           )}
