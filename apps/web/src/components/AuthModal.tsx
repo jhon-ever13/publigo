@@ -45,7 +45,11 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
       if (!result.data.user?.id || !result.data.token) throw new Error('No se pudo confirmar el inicio de sesión.');
       setStoredToken(result.data.token);
       onAuthenticated(result.data.user, mode === 'register' ? phone : '');
+      setName('');
+      setEmail('');
+      setPassword('');
       setPhone('');
+      setError(null);
       onClose();
     } catch (err) {
       if (current === attempt.current) setError(err instanceof Error ? err.message : 'Error de autenticación');

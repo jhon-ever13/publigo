@@ -446,7 +446,7 @@ export function App() {
       {/* Listado de anuncios */}
       {tab === 'saved' ? (
         <SavedPage
-          key={user?.id ?? 'guest'}
+          key={`saved:${user?.id ?? 'guest'}`}
           adIds={saved.ads}
           searches={saved.searches}
           checks={savedNews.checks}
@@ -462,7 +462,7 @@ export function App() {
         <BoostPage onBack={() => goToSection('account')} />
       ) : tab === 'account' && user ? (
         <AccountPage
-          key={user.id}
+          key={`account:${user.id}`}
           user={user}
           ads={myAds}
           adsStatus={myAdsStatus}
@@ -610,7 +610,7 @@ export function App() {
       </main>}
 
       <AuthModal
-        key={authPurpose ?? 'closed'}
+        key={`auth:${authPurpose ?? 'closed'}`}
         open={authPurpose !== null}
         initialMode="login"
         onClose={() => {
@@ -618,6 +618,9 @@ export function App() {
           setPendingContact(null);
         }}
         onAuthenticated={(account, contactPhone) => {
+          setAuthPurpose(null);
+          setPendingContact(null);
+          setMyAds((prev) => (user?.id === account.id ? prev : []));
           setUser(account);
           setPhone(contactPhone);
           if (authPurpose === 'sign-in') goToSection('account');
@@ -629,7 +632,7 @@ export function App() {
         }}
       />
       <PublishModal
-        key={user?.id ?? 'guest'}
+        key={`publish:${user?.id ?? 'guest'}`}
         open={publishOpen}
         defaultDistrict={user?.district ?? 'Huamanga'}
         contactPhone={phone}
@@ -642,7 +645,7 @@ export function App() {
         }}
       />
       <AdDetailModal
-        key={selectedAd?.id ?? 'closed'}
+        key={`detail:${selectedAd?.id ?? 'closed'}`}
         ad={selectedAd}
         currentUser={user}
         onClose={() => setSelectedAd(null)}
@@ -655,7 +658,7 @@ export function App() {
         }}
       />
       {advertiser && (
-        <AdvertiserProfile key={advertiser.id} author={advertiser} onClose={() => setAdvertiser(null)} onOpenAd={(ad) => {
+        <AdvertiserProfile key={`advertiser:${advertiser.id}`} author={advertiser} onClose={() => setAdvertiser(null)} onOpenAd={(ad) => {
           setAdvertiser(null);
           openCatalogAd(ad);
         }} />

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, Layers3, LogIn, Moon, Package, Plus, Search, Shield, UserRound, X } from 'lucide-react';
+import { Bookmark, Layers3, LogIn, Moon, Package, Plus, Search, Shield, X } from 'lucide-react';
 import type { AdType, UserDTO } from '@anunciaedge/shared';
 
 const catalogViews = [
@@ -130,15 +130,36 @@ export function AppSidebar({
               })}
             </ul>
           </div>
-          <div className="space-y-1 border-t border-line pt-3">
+          <div className="space-y-1.5 border-t border-line pt-3">
             <button type="button" onClick={() => navigate(onSaved)} aria-current={section === 'saved' ? 'page' : undefined} className={`${navItem} ${section === 'saved' ? selected : idle}`}>
               <Bookmark aria-hidden="true" className="size-5 shrink-0" /> Guardados
               {unreadSearches > 0 && <span aria-label={`${unreadSearches} búsquedas con avisos nuevos`} className="ml-auto rounded-md bg-accent-soft px-1.5 text-xs text-accent-ink">{unreadSearches}</span>}
             </button>
-            <button type="button" onClick={() => navigate(onAccount)} aria-current={section === 'account' ? 'page' : undefined} className={`${navItem} ${section === 'account' || section === 'boost' ? selected : idle}`}>
-              {user ? <UserRound aria-hidden="true" className="size-5 shrink-0" /> : <LogIn aria-hidden="true" className="size-5 shrink-0" />}
-              {user ? 'Mi cuenta' : 'Iniciar sesión'}
-            </button>
+            {user ? (
+              <button
+                type="button"
+                onClick={() => navigate(onAccount)}
+                aria-current={section === 'account' || section === 'boost' ? 'page' : undefined}
+                className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink ${
+                  section === 'account' || section === 'boost'
+                    ? 'border-amber-500/40 bg-accent-soft text-accent-ink'
+                    : 'border-line bg-subtle/60 text-ink hover:bg-raised'
+                }`}
+              >
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-500 text-xs font-extrabold text-slate-950">
+                  {user.name.trim().split(/\s+/u).slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-bold">{user.name}</span>
+                  <span className="block truncate text-[11px] text-muted">{user.district}</span>
+                </span>
+              </button>
+            ) : (
+              <button type="button" onClick={() => navigate(onAccount)} aria-current={section === 'account' ? 'page' : undefined} className={`${navItem} ${idle}`}>
+                <LogIn aria-hidden="true" className="size-5 shrink-0" />
+                Iniciar sesión
+              </button>
+            )}
             {user && (
               <button type="button" onClick={() => navigate(onPublications)} aria-current={section === 'mine' ? 'page' : undefined} className={`${navItem} ${section === 'mine' ? selected : idle}`}>
                 <Layers3 aria-hidden="true" className="size-5 shrink-0" /> Mis publicaciones
