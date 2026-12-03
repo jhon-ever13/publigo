@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { UserRound, X } from 'lucide-react';
+import { MessageSquare, UserRound, X } from 'lucide-react';
 import type { AdDTO } from '@anunciaedge/shared';
 import { collectAds } from '../lib/marketplace.js';
 
@@ -58,6 +58,12 @@ export function AdvertiserProfile({ author, onClose, onOpenAd }: {
             ))}
           </ul>
         )}
+        <section aria-labelledby="advertiser-reviews" className="mt-5 rounded-xl border border-line bg-canvas p-4">
+          <h3 id="advertiser-reviews" className="flex items-center gap-2 font-bold text-ink">
+            <MessageSquare aria-hidden="true" className="size-4 text-accent-ink" /> Reseñas de compradores
+          </h3>
+          <p className="mt-2 text-sm text-muted">Las reseñas estarán disponibles cuando PubliGo pueda comprobar las compras realizadas.</p>
+        </section>
       </section>
     </div>
   );

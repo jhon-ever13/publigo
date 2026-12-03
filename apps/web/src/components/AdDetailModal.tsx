@@ -153,7 +153,7 @@ export function AdDetailModal({
           {publicAdContact(ad.description).description}
         </p>
 
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-canvas p-4">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-canvas p-4">
           <div>
             <p className="text-xs text-quiet">
               {ad.type === 'offer' ? 'Precio referencial' : 'Presupuesto estimado'}
@@ -167,11 +167,15 @@ export function AdDetailModal({
           </div>
 
           {!isOwner && ad.status === 'active' && (
-            <div className="flex flex-wrap gap-2">
+            <div className="space-y-2">
+              <p className="text-sm font-bold text-ink">{ad.type === 'offer' ? 'Contactar al anunciante' : 'Contactar a quien solicita'}</p>
+              <div className="flex flex-wrap gap-2">
+              <WhatsAppContact ad={ad} />
               <button type="button" onClick={() => onOpenChat(ad)} className="pg-primary">
                 <MessageCircle aria-hidden="true" className="size-4" /> Chat de PubliGo
               </button>
-              <WhatsAppContact ad={ad} />
+              </div>
+              {!publicAdContact(ad.description).phone && <p className="text-xs text-muted">Este aviso aún no tiene WhatsApp disponible.</p>}
             </div>
           )}
         </div>

@@ -41,7 +41,6 @@ export function PublishModal({
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState(false);
   const [previewPhotos, setPreviewPhotos] = useState<string[]>([]);
-  const [allowWhatsApp, setAllowWhatsApp] = useState(false);
   const [whatsAppPhone, setWhatsAppPhone] = useState('');
   const [preparingPhotos, setPreparingPhotos] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
@@ -49,6 +48,10 @@ export function PublishModal({
   const [enhancing, setEnhancing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) setWhatsAppPhone(contactPhone);
+  }, [open, contactPhone]);
 
   useEffect(() => {
     if (!open || !preview) return;
@@ -68,7 +71,6 @@ export function PublishModal({
     setChoosingType(true);
     setPreview(false);
     setPreviewPhotos([]);
-    setAllowWhatsApp(false);
     setError(null);
     setTurnstileToken('');
     onClose();
@@ -119,7 +121,11 @@ export function PublishModal({
       setError('Escribe un título de al menos 5 caracteres y una descripción de al menos 15.');
       return;
     }
-    if (withPublicWhatsApp(description, allowWhatsApp ? whatsAppPhone : '').length > 2000) {
+    if (!/^9[0-9]{8}$/.test(whatsAppPhone)) {
+      setError('Ingresa un número de WhatsApp válido para recibir consultas.');
+      return;
+    }
+    if (withPublicWhatsApp(description, whatsAppPhone).length > 2000) {
       setError('Acorta la descripción para que el texto y el contacto entren en el aviso.');
       return;
     }
@@ -136,7 +142,7 @@ export function PublishModal({
       const formData = new FormData();
       formData.append('type', type);
       formData.append('title', title);
-      formData.append('description', withPublicWhatsApp(description, allowWhatsApp ? whatsAppPhone : ''));
+      formData.append('description', withPublicWhatsApp(description, whatsAppPhone));
       formData.append('category', category);
       formData.append('district', district);
       formData.append('pricePen', pricePen);
@@ -335,18 +341,11 @@ export function PublishModal({
             <h3 id="publish-contact" className="flex items-center gap-2 text-sm font-bold text-ink">
               <MessageCircle aria-hidden="true" className="size-4 text-accent-ink" /> Contacto del aviso
             </h3>
-            <p className="mt-1 text-xs text-muted">Las personas interesadas podrán escribirte por el chat de la aplicación.</p>
-            <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-ink">
-              <input type="checkbox" checked={allowWhatsApp} onChange={(event) => {
-                setAllowWhatsApp(event.target.checked);
-                if (event.target.checked && !whatsAppPhone) setWhatsAppPhone(contactPhone);
-              }} className="size-4 accent-amber-600" />
-              Permitir contacto por WhatsApp
-            </label>
-            {allowWhatsApp && <div className="mt-3 space-y-2">
+            <p className="mt-1 text-xs text-muted">Las personas interesadas podrán escribirte por WhatsApp o por el chat de PubliGo.</p>
+            <div className="mt-3 space-y-2">
               <PhoneField value={whatsAppPhone} onChange={setWhatsAppPhone} required />
               <p className="text-xs text-muted">El número quedará público en este aviso para que otras personas puedan escribirte.</p>
-            </div>}
+            </div>
           </section>
 
           <button
@@ -371,7 +370,7 @@ export function PublishModal({
                 <p className="text-sm font-bold text-ink">{type === 'offer' ? 'Precio' : 'Presupuesto'} · S/ {Number(pricePen).toFixed(2)}</p>
                 {authorName && <p className="text-sm text-muted">{authorName}</p>}
                 <p className="whitespace-pre-wrap wrap-anywhere text-sm text-muted">{publicAdContact(description).description}</p>
-                {allowWhatsApp && <p className="text-sm font-semibold text-success-ink">WhatsApp público · +51 {whatsAppPhone}</p>}
+                <p className="text-sm font-semibold text-success-ink">WhatsApp público · +51 {whatsAppPhone}</p>
               </div>
             </article>
             <div className="flex flex-wrap gap-2">

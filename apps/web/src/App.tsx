@@ -531,7 +531,7 @@ export function App() {
             {displayedAds.map((ad) => (
               <article
                 key={ad.id}
-                className={`pg-surface flex flex-col overflow-hidden transition-colors hover:border-line-strong focus-within:border-accent-ink ${
+                className={`pg-surface relative flex flex-col overflow-hidden transition-colors hover:border-line-strong focus-within:border-accent-ink ${
                   ad.isFeatured ? 'border-accent-line' : ''
                 }`}
               >
@@ -584,20 +584,22 @@ export function App() {
                     {ad.authorName && <p className="mt-1 flex items-center gap-1.5 wrap-anywhere text-sm text-muted"><UserIcon aria-hidden="true" className="size-4 shrink-0" /> {ad.authorName}</p>}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="relative z-10 flex flex-wrap gap-2">
                     <button type="button" onClick={() => startContact(ad)} aria-label={`Contactar por ${ad.title}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink hover:bg-subtle">
                       <MessageCircle aria-hidden="true" className="size-4" /> Chat
                     </button>
                     <WhatsAppContact ad={ad} />
+                    </div>
                     <button
                       type="button"
                       onClick={() => openCatalogAd(ad)}
                       aria-label={`Ver detalle de ${ad.title}`}
-                      className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted hover:bg-subtle"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted hover:bg-subtle after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-accent-ink"
                     >
                       Ver detalle <ArrowUpRight aria-hidden="true" className="size-3.5" />
                     </button>
                     <button type="button" aria-pressed={saved.ads.includes(ad.id)} aria-label={`Guardar aviso: ${ad.title}`} onClick={() => saved.toggleAd(ad.id)}
-                      className="ml-auto grid size-11 place-items-center rounded-lg text-muted hover:bg-subtle aria-pressed:bg-accent-soft aria-pressed:text-accent-ink">
+                      className="relative z-10 ml-auto grid size-11 place-items-center rounded-lg text-muted hover:bg-subtle aria-pressed:bg-accent-soft aria-pressed:text-accent-ink">
                       <Bookmark aria-hidden="true" className="size-4" />
                     </button>
                   </div>
