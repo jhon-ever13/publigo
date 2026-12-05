@@ -1,93 +1,106 @@
 import { useState, type FormEvent } from 'react';
-import { Flag } from 'lucide-react';
+import { CheckCircle2, Flag } from 'lucide-react';
+import { api } from '../lib/api.js';
 
 const reasons = [
-  ['fraud', 'Posible estafa'],
+  ['fraud', 'Posible estafa o engaño'],
   ['inappropriate', 'Contenido inapropiado'],
-  ['duplicate', 'Aviso duplicado'],
+  ['duplicate', 'Aviso duplicado o spam'],
   ['other', 'Otro motivo'],
 ] as const;
 
-interface ReportDraft {
-  reason: string;
-  details: string;
-}
-
-function readDraft(key: string): ReportDraft | null {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (!value || typeof value !== 'object' || !('reason' in value) || !('details' in value)) return null;
-    if (typeof value.reason !== 'string' || typeof value.details !== 'string') return null;
-    if (!reasons.some(([id]) => id === value.reason)) return null;
-    return { reason: value.reason, details: value.details.slice(0, 500) };
-  } catch {
-    return null;
-  }
-}
+type ReportReason = (typeof reasons)[number][0];
 
 export function ReportAd({ adId, userId }: { adId: string; userId?: string }) {
-  const storageKey = `publigo-report-draft:${userId ?? 'guest'}:${adId}`;
-  const [saved, setSaved] = useState(() => readDraft(storageKey));
-  const [reason, setReason] = useState(saved?.reason ?? '');
-  const [details, setDetails] = useState(saved?.details ?? '');
-  const [notice, setNotice] = useState('');
+  const [reason, setReason] = useState<ReportReason | ''>('');
+  const [details, setDetails] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
 
-  function saveDraft(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice('');
-    if (reason === 'other' && !details.trim()) {
-      setError('Describe el problema para guardar el borrador.');
+    if (!reason || submitting) return;
+    if (!userId) {
+      setError('Inicia sesión para enviar un reporte a moderación.');
       return;
     }
-    const draft = { reason, details: details.trim() };
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(draft));
-      setSaved(draft);
-      setError('');
-      setNotice('Borrador guardado en este navegador.');
-    } catch {
-      setError('No se pudo guardar el borrador en este navegador.');
+    if (reason === 'other' && details.trim().length < 3) {
+      setError('Describe brevemente el problema (mínimo 3 caracteres).');
+      return;
     }
-  }
 
-  function removeDraft() {
-    setNotice('');
+    setSubmitting(true);
+    setError('');
     try {
-      localStorage.removeItem(storageKey);
-      setSaved(null);
+      await api.reportAd(adId, { reason, details: details.trim() });
+      setSubmitted(true);
       setReason('');
       setDetails('');
-      setError('');
-      setNotice('Borrador eliminado.');
-    } catch {
-      setError('No se pudo eliminar el borrador.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo enviar el reporte.');
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
     <details className="mt-5 rounded-xl border border-line bg-surface px-4">
       <summary className="cursor-pointer py-3 text-sm font-semibold text-muted hover:text-ink">
-        <span className="inline-flex items-center gap-2 align-middle"><Flag aria-hidden="true" className="size-4" /> Reportar aviso</span>
+        <span className="inline-flex items-center gap-2 align-middle">
+          <Flag aria-hidden="true" className="size-4 text-danger-ink" /> Reportar aviso
+        </span>
       </summary>
-      <form onSubmit={saveDraft} className="space-y-3 border-t border-line py-4">
-        <p className="text-sm text-muted">Puedes preparar el reporte y guardarlo como borrador. El envío a moderación está pendiente de integración.</p>
-        <label className="block text-sm font-semibold text-ink">Motivo
-          <select required value={reason} onChange={(event) => setReason(event.target.value)} className="pg-field mt-1">
-            <option value="">Elige un motivo</option>
-            {reasons.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label className="block text-sm font-semibold text-ink">Detalles {reason !== 'other' && <span className="font-normal text-muted">(opcional)</span>}
-          <textarea value={details} onChange={(event) => setDetails(event.target.value)} required={reason === 'other'} maxLength={500} rows={3} className="pg-field mt-1" placeholder="Describe qué encontraste en el aviso." />
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" className="pg-primary">Guardar borrador</button>
-          {saved && <button type="button" onClick={removeDraft} className="min-h-11 rounded-lg px-3 text-sm font-semibold text-muted hover:bg-subtle">Borrar borrador</button>}
+      {submitted ? (
+        <div role="status" className="flex items-center gap-2 border-t border-line py-4 text-sm font-semibold text-success-ink">
+          <CheckCircle2 aria-hidden="true" className="size-4 shrink-0" />
+          Reporte enviado a moderación. Gracias por ayudar a mantener segura la comunidad en Ayacucho.
         </div>
-        {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
-        {notice && <p role="status" className="text-sm text-muted">{notice}</p>}
-      </form>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-3 border-t border-line py-4">
+          <p className="text-xs text-muted">
+            Tu reporte se guarda directamente en moderación para revisión del equipo administrador.
+          </p>
+          <label className="block text-sm font-semibold text-ink">
+            Motivo
+            <select
+              required
+              disabled={submitting}
+              value={reason}
+              onChange={(event) => setReason(event.target.value as ReportReason | '')}
+              className="pg-field mt-1"
+            >
+              <option value="">Elige un motivo</option>
+              {reasons.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm font-semibold text-ink">
+            Detalles {reason !== 'other' && <span className="font-normal text-muted">(opcional)</span>}
+            <textarea
+              disabled={submitting}
+              value={details}
+              onChange={(event) => setDetails(event.target.value)}
+              required={reason === 'other'}
+              maxLength={500}
+              rows={3}
+              className="pg-field mt-1"
+              placeholder="Describe brevemente qué encontraste en el aviso."
+            />
+          </label>
+          <button type="submit" disabled={submitting || !reason} className="pg-primary">
+            {submitting ? 'Enviando reporte…' : 'Enviar reporte a moderación'}
+          </button>
+          {error && (
+            <p role="alert" className="text-xs font-medium text-danger-ink">
+              {error}
+            </p>
+          )}
+        </form>
+      )}
     </details>
   );
 }

@@ -1,5 +1,10 @@
 import { Hono } from 'hono';
-import { moderationReviewSchema, type ModerationLogDTO } from '@anunciaedge/shared';
+import {
+  moderationReviewSchema,
+  resolveReportSchema,
+  type AdReportDTO,
+  type ModerationLogDTO,
+} from '@anunciaedge/shared';
 import type { AppEnv } from '../env.js';
 import { optionalAuth } from '../middleware/auth.js';
 import { requireZeroTrustAccess } from '../middleware/zeroTrust.js';
@@ -447,4 +452,135 @@ adminRoutes.delete('/users/:id', async (c) => {
   await Promise.allSettled(r2KeysToDelete.map((key) => c.env.MEDIA_BUCKET.delete(key)));
 
   return c.json({ ok: true, id: userId, deletedMediaCount: r2KeysToDelete.length });
+});
+
+interface ReportRow {
+  id: string;
+  ad_id: string;
+  ad_title: string;
+  ad_district: string;
+  ad_status: 'pending' | 'active' | 'paused' | 'rejected' | 'expired';
+  ad_moderation_status: 'pending' | 'approved' | 'rejected';
+  ad_starts_at: string;
+  ad_expires_at: string;
+  ad_closed_by_owner: number;
+  reporter_id: string;
+  reporter_name: string;
+  reporter_email: string;
+  reason: AdReportDTO['reason'];
+  details: string;
+  status: AdReportDTO['status'];
+  resolution_note: string;
+  resolved_by: string | null;
+  created_at: string;
+  resolved_at: string | null;
+}
+
+/**
+ * GET /api/admin/reports — Listado de reportes ciudadanos desde D1.
+ */
+adminRoutes.get('/reports', async (c) => {
+  const statusFilter = c.req.query('status');
+  const whereClause =
+    statusFilter === 'open' || statusFilter === 'resolved' || statusFilter === 'dismissed'
+      ? 'WHERE r.status = ?'
+      : '';
+  const stmt = c.env.DB.prepare(
+    `SELECT r.id, r.ad_id, a.title AS ad_title, a.district AS ad_district,
+            a.status AS ad_status, a.moderation_status AS ad_moderation_status,
+            a.starts_at AS ad_starts_at, a.expires_at AS ad_expires_at,
+            a.closed_by_owner AS ad_closed_by_owner,
+            r.reporter_id, u.name AS reporter_name, u.email AS reporter_email,
+            r.reason, r.details, r.status, r.resolution_note, r.resolved_by,
+            r.created_at, r.resolved_at
+     FROM ad_reports r
+     JOIN ads a ON a.id = r.ad_id
+     JOIN users u ON u.id = r.reporter_id
+     ${whereClause}
+     ORDER BY CASE WHEN r.status = 'open' THEN 0 ELSE 1 END, r.created_at DESC
+     LIMIT 60`,
+  );
+
+  const rows = whereClause
+    ? await stmt.bind(statusFilter).all<ReportRow>()
+    : await stmt.all<ReportRow>();
+
+  const items: AdReportDTO[] = (rows.results ?? []).map((r) => ({
+    id: r.id,
+    adId: r.ad_id,
+    adTitle: r.ad_title,
+    adDistrict: r.ad_district,
+    adStatus: effectiveAdStatus({
+      status: r.ad_status,
+      moderation_status: r.ad_moderation_status,
+      starts_at: r.ad_starts_at,
+      expires_at: r.ad_expires_at,
+    }),
+    reporterId: r.reporter_id,
+    reporterName: r.reporter_name,
+    reporterEmail: r.reporter_email,
+    reason: r.reason,
+    details: r.details,
+    status: r.status,
+    resolutionNote: r.resolution_note,
+    resolvedBy: r.resolved_by,
+    createdAt: r.created_at,
+    resolvedAt: r.resolved_at,
+  }));
+
+  return c.json({ items });
+});
+
+/**
+ * POST /api/admin/reports/:id/resolve — Resuelve un reporte (descartar o retirar/rechazar el aviso).
+ */
+adminRoutes.post('/reports/:id/resolve', async (c) => {
+  const reportId = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const parsed = resolveReportSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: 'Acción de resolución inválida.' }, 400);
+  }
+
+  const report = await c.env.DB.prepare('SELECT id, ad_id, status FROM ad_reports WHERE id = ?')
+    .bind(reportId)
+    .first<{ id: string; ad_id: string; status: string }>();
+  if (!report) {
+    return c.json({ error: 'Reporte no encontrado.' }, 404);
+  }
+
+  const reviewerId = c.get('user')?.id ?? null;
+  const note =
+    parsed.data.note?.trim() ||
+    (parsed.data.action === 'reject_ad'
+      ? 'Aviso retirado por moderación tras reporte ciudadano.'
+      : 'Reporte revisado y descartado.');
+
+  if (parsed.data.action === 'reject_ad') {
+    const adRow = await c.env.DB.prepare('SELECT revision FROM ads WHERE id = ?')
+      .bind(report.ad_id)
+      .first<{ revision: number }>();
+    if (adRow) {
+      await recordModerationDecision(c.env.DB, {
+        adId: report.ad_id,
+        revision: adRow.revision,
+        verdict: 'rejected',
+        reason: note,
+        confidence: 1,
+        reviewerId: reviewerId ?? undefined,
+        source: 'admin',
+      });
+    }
+  }
+
+  const nextStatus = parsed.data.action === 'reject_ad' ? 'resolved' : 'dismissed';
+  await c.env.DB.prepare(
+    `UPDATE ad_reports
+     SET status = ?, resolution_note = ?, resolved_by = ?, resolved_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+  )
+    .bind(nextStatus, note, reviewerId, reportId)
+    .run();
+
+  return c.json({ ok: true, id: reportId, status: nextStatus, adId: report.ad_id });
 });

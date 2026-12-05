@@ -4,9 +4,11 @@ import type {
   AdDraftDTO,
   AdDTO,
   AdMatchDTO,
+  AdReportDTO,
   AdType,
   AyacuchoDistrict,
   CampaignDTO,
+  ChatThreadDTO,
   MarketOrder,
   MatchAlertDTO,
   ModerationLogDTO,
@@ -429,6 +431,35 @@ export const api = {
 
   getAlerts() {
     return request<{ alerts: MatchAlertDTO[] }>('/api/alerts');
+  },
+
+  chatThreads() {
+    return request<{ threads: ChatThreadDTO[] }>('/api/chat/threads');
+  },
+
+  reportAd(adId: string, payload: { reason: 'fraud' | 'inappropriate' | 'duplicate' | 'other'; details: string }) {
+    return request<{ id: string; status: string; message: string }>(
+      `/api/listings/${encodeURIComponent(adId)}/report`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
+  },
+
+  adminReports(status?: '' | 'open' | 'resolved' | 'dismissed') {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<{ items: AdReportDTO[] }>(`/api/admin/reports${qs}`);
+  },
+
+  adminResolveReport(id: string, payload: { action: 'dismiss' | 'reject_ad'; note?: string }) {
+    return request<{ ok: boolean; id: string; status: string; adId: string }>(
+      `/api/admin/reports/${encodeURIComponent(id)}/resolve`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    );
   },
 
   adminOverview() {

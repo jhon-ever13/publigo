@@ -955,4 +955,97 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     });
     expect(deletedMe.status).toBe(401);
   });
+
+  it('CP-13 (Reportes D1 + Chat 1-a-1 privado): Reporte retira aviso y terceros no acceden al chat privado', async () => {
+    const owner = (await (
+      await registerUser({ name: 'Dueño Aviso', email: 'cp13-owner@ayacucho.pe', role: 'mype' })
+    ).json()) as { token: string; user: { id: string } };
+    const buyer = (await (
+      await registerUser({ name: 'Interesado 1', email: 'cp13-buyer@ayacucho.pe', role: 'client' })
+    ).json()) as { token: string; user: { id: string } };
+    const intruder = (await (
+      await registerUser({ name: 'Tercero Ajeno', email: 'cp13-other@ayacucho.pe', role: 'client' })
+    ).json()) as { token: string; user: { id: string } };
+
+    const adPayload = {
+      type: 'offer' as const,
+      title: 'Clases particulares de matemáticas en Huamanga',
+      description: 'Preparación para ingreso UNSCH con material incluido y horarios flexibles.',
+      category: 'Educación y Clases' as const,
+      district: 'Huamanga' as const,
+      pricePen: 40,
+    };
+    const adRes = await SELF.fetch('https://api.anunciaedge.local/api/listings', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(adPayload),
+    });
+    expect(adRes.status).toBe(201);
+    const { ad } = (await adRes.json()) as { ad: { id: string } };
+    await processAdModerationAndMatch(testEnv, { ...adPayload, adId: ad.id, userId: owner.user.id });
+
+    // 1. Comprador abre chat privado 1-a-1 (?peer=buyer.id) -> 101 y aparece en /api/chat/threads
+    const wsBuyer = await SELF.fetch(
+      `https://api.anunciaedge.local/api/chat/${ad.id}/ws?peer=${encodeURIComponent(buyer.user.id)}&token=${encodeURIComponent(buyer.token)}`,
+      { headers: { Upgrade: 'websocket' } },
+    );
+    expect(wsBuyer.status).toBe(101);
+    wsBuyer.webSocket?.accept();
+    wsBuyer.webSocket?.close();
+
+    // Tercero intentando leer la sala 1-a-1 de buyer debe recibir 403 Forbidden
+    const blockedHistory = await SELF.fetch(
+      `https://api.anunciaedge.local/api/chat/${ad.id}/history?peer=${encodeURIComponent(buyer.user.id)}`,
+      { headers: { Authorization: `Bearer ${intruder.token}` } },
+    );
+    expect(blockedHistory.status).toBe(403);
+
+    // Dueño sí ve el hilo en su bandeja /api/chat/threads
+    const threadsRes = await SELF.fetch('https://api.anunciaedge.local/api/chat/threads', {
+      headers: { Authorization: `Bearer ${owner.token}` },
+    });
+    expect(threadsRes.status).toBe(200);
+    const { threads } = (await threadsRes.json()) as { threads: Array<{ adId: string; buyerId: string }> };
+    expect(threads.some((t) => t.adId === ad.id && t.buyerId === buyer.user.id)).toBe(true);
+
+    // 2. Comprador reporta el aviso -> admin lo resuelve retirando el aviso del catálogo
+    const repRes = await SELF.fetch(`https://api.anunciaedge.local/api/listings/${ad.id}/report`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${buyer.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'fraud', details: 'Información inconsistente en la publicación' }),
+    });
+    expect(repRes.status).toBe(201);
+    const { id: reportId } = (await repRes.json()) as { id: string };
+
+    await testEnv.DB.prepare(
+      `INSERT OR IGNORE INTO users (id, name, email, password_hash, role, district)
+       VALUES ('usr-admin-cp13', 'Admin CP13', 'admin-cp13@anunciaedge.pe', 'pbkdf2$100000$a$b', 'admin', 'Huamanga')`,
+    ).run();
+
+    const adminToken = await issueJwt(
+      { id: 'usr-admin-cp13', email: 'admin-cp13@anunciaedge.pe', name: 'Admin CP13', role: 'admin', district: 'Huamanga' },
+      testEnv,
+    );
+    const adminHeaders = { Authorization: `Bearer ${adminToken}` };
+
+    const listRep = await SELF.fetch('https://api.anunciaedge.local/api/admin/reports?status=open', {
+      headers: adminHeaders,
+    });
+    expect(listRep.status).toBe(200);
+    const { items } = (await listRep.json()) as { items: Array<{ id: string }> };
+    expect(items.some((r) => r.id === reportId)).toBe(true);
+
+    const resolveRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/admin/reports/${reportId}/resolve`,
+      {
+        method: 'POST',
+        headers: { ...adminHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reject_ad', note: 'Retirado tras verificación' }),
+      },
+    );
+    expect(resolveRes.status).toBe(200);
+
+    const publicAfter = await SELF.fetch(`https://api.anunciaedge.local/api/listings/${ad.id}`);
+    expect(publicAfter.status).toBe(404);
+  });
 });

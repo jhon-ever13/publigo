@@ -164,3 +164,16 @@ export const moderationReviewSchema = z.object({
 export const chatMessageSchema = z.object({
   body: z.string().trim().min(1).max(1000),
 });
+
+export const createReportSchema = z.object({
+  reason: z.enum(['fraud', 'inappropriate', 'duplicate', 'other']),
+  details: z.string().trim().max(500).default(''),
+}).refine((v) => v.reason !== 'other' || v.details.length >= 3, {
+  message: 'Describe brevemente el problema (mínimo 3 caracteres).',
+  path: ['details'],
+});
+
+export const resolveReportSchema = z.object({
+  action: z.enum(['dismiss', 'reject_ad']),
+  note: z.string().trim().max(500).optional(),
+});

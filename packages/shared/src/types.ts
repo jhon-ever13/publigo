@@ -146,3 +146,36 @@ export interface AdQueueEvent {
   district: AyacuchoDistrict;
   pricePen: number;
 }
+
+export interface AdReportDTO {
+  id: string;
+  adId: string;
+  adTitle: string;
+  adDistrict: string;
+  adStatus: AdStatus;
+  reporterId: string;
+  reporterName: string;
+  reporterEmail: string;
+  reason: 'fraud' | 'inappropriate' | 'duplicate' | 'other';
+  details: string;
+  status: 'open' | 'resolved' | 'dismissed';
+  resolutionNote: string;
+  resolvedBy: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface ChatThreadDTO {
+  id: string;
+  adId: string;
+  adTitle: string;
+  adDistrict: string;
+  adPricePen: number;
+  ownerId: string;
+  ownerName: string;
+  buyerId: string;
+  buyerName: string;
+  peerId: string;
+  peerName: string;
+  lastMessageAt: string;
+}

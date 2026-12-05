@@ -5,6 +5,8 @@ import {
   MapPin,
   Megaphone,
   MessageCircle,
+  Mic,
+  MicOff,
   Package,
   Sparkles,
   Upload,
@@ -66,6 +68,7 @@ export function PublishModal({
   const [location, setLocation] = useState<LocationValue>({ locationReference: '', mapsUrl: '' });
   const [aiPrompt, setAiPrompt] = useState('');
   const [drafting, setDrafting] = useState(false);
+  const [listening, setListening] = useState(false);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState(false);
@@ -115,6 +118,51 @@ export function PublishModal({
       setError('No se pudieron preparar las fotos seleccionadas.');
     } finally {
       setPreparingPhotos(false);
+    }
+  }
+
+  function handleVoiceDictation() {
+    const SpeechRec =
+      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ??
+      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike }).webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setError('Tu navegador no soporta dictado por voz. Escribe tu idea en el cuadro de texto.');
+      return;
+    }
+
+    interface SpeechRecognitionLike {
+      lang: string;
+      interimResults: boolean;
+      maxAlternatives: number;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start(): void;
+    }
+
+    setError(null);
+    setListening(true);
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = 'es-PE';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        const transcript = event.results[0]?.[0]?.transcript?.trim();
+        if (transcript) {
+          setAiPrompt((prev) => (prev ? `${prev} ${transcript}` : transcript).slice(0, 600));
+        }
+      };
+      recognition.onerror = () => {
+        setError('No se pudo capturar el audio. Verifica el permiso de micrófono.');
+        setListening(false);
+      };
+      recognition.onend = () => setListening(false);
+      recognition.start();
+    } catch {
+      setListening(false);
+      setError('No se pudo iniciar el dictado por voz.');
     }
   }
 
@@ -307,9 +355,27 @@ export function PublishModal({
         {choosingType ? (
           <div className="space-y-4">
             <section className="rounded-2xl border border-match-line bg-match-soft/70 p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-extrabold text-match-ink">
-                <Wand2 aria-hidden="true" className="size-4" />
-                Crear anuncio con IA de Cloudflare
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-extrabold text-match-ink">
+                  <Wand2 aria-hidden="true" className="size-4" />
+                  Crear anuncio con IA de Cloudflare
+                </div>
+                <button
+                  type="button"
+                  onClick={handleVoiceDictation}
+                  disabled={drafting || listening}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-match-line bg-surface px-2.5 text-[11px] font-bold text-match-ink transition hover:bg-match-soft disabled:opacity-60"
+                >
+                  {listening ? (
+                    <>
+                      <MicOff aria-hidden="true" className="size-3.5 animate-pulse" /> Escuchando…
+                    </>
+                  ) : (
+                    <>
+                      <Mic aria-hidden="true" className="size-3.5" /> Dictar con voz
+                    </>
+                  )}
+                </button>
               </div>
               <p className="mb-2.5 text-xs text-muted">
                 Describe tu anuncio en una frase y Workers AI completará el título, descripción, categoría, distrito, vigencia y referencia.

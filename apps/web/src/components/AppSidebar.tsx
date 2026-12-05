@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, Layers3, LogIn, Megaphone, Monitor, Moon, Package, Plus, Shield, Sun, X } from 'lucide-react';
+import { Bookmark, Layers3, LogIn, Megaphone, MessageCircle, Monitor, Moon, Package, Plus, Shield, Sun, X } from 'lucide-react';
 import type { AdType, UserDTO } from '@anunciaedge/shared';
 import { useThemePreference, type ThemePreference } from '../lib/theme.js';
 
@@ -9,7 +9,7 @@ const catalogViews = [
   { id: 'need', label: 'Avisos', icon: Megaphone },
 ] as const;
 
-export type AppSection = 'explore' | 'account' | 'mine' | 'boost' | 'saved' | 'orders';
+export type AppSection = 'explore' | 'account' | 'mine' | 'boost' | 'saved' | 'orders' | 'chats';
 
 interface SidebarProps {
   section: AppSection;
@@ -20,6 +20,7 @@ interface SidebarProps {
   onExplore: (view: AdType | '') => void;
   onAccount: () => void;
   onPublications: () => void;
+  onChats: () => void;
   onOrders: () => void;
   pendingOrders: number;
   onSaved: () => void;
@@ -39,7 +40,7 @@ const appearances: Array<{ value: ThemePreference; label: string; icon: typeof S
 ];
 
 export function AppSidebar({
-  section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onSaved, unreadSearches, onPublish, onAdmin, onOrders, pendingOrders,
+  section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onChats, onSaved, unreadSearches, onPublish, onAdmin, onOrders, pendingOrders,
 }: SidebarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
@@ -157,6 +158,11 @@ export function AppSidebar({
             {user && (
               <button type="button" onClick={() => navigate(onPublications)} aria-current={section === 'mine' ? 'page' : undefined} className={`${navItem} ${section === 'mine' ? selected : idle}`}>
                 <Layers3 aria-hidden="true" className="size-5 shrink-0" /> Mis publicaciones
+              </button>
+            )}
+            {user && (
+              <button type="button" onClick={() => navigate(onChats)} aria-current={section === 'chats' ? 'page' : undefined} className={`${navItem} ${section === 'chats' ? selected : idle}`}>
+                <MessageCircle aria-hidden="true" className="size-5 shrink-0" /> Mensajes
               </button>
             )}
             {user && <button type="button" onClick={() => navigate(onOrders)} aria-current={section === 'orders' ? 'page' : undefined} className={`${navItem} ${section === 'orders' ? selected : idle}`}>

@@ -5,6 +5,7 @@ import {
   MAX_AD_IMAGES,
   MAX_IMAGE_BYTES,
   createAdSchema,
+  createReportSchema,
   extractCoordsFromMapsUrl,
   renewAdSchema,
   listAdsQuerySchema,
@@ -590,6 +591,48 @@ adsRoutes.get('/:id/history', requireAuth, async (c) => {
      FROM ad_lifecycle_events WHERE ad_id=? ORDER BY id DESC`,
   ).bind(row.id).all();
   return c.json({ items: events.results });
+});
+
+/**
+ * POST /api/ads/:id/report (y /api/listings/:id/report) — Registra una denuncia ciudadana real en D1.
+ */
+adsRoutes.post('/:id/report', requireAuth, async (c) => {
+  const adId = c.req.param('id');
+  const user = c.get('user')!;
+  const body = await c.req.json().catch(() => null);
+  const parsed = createReportSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: 'Revisa el motivo y los detalles del reporte.', details: parsed.error.flatten() }, 400);
+  }
+
+  const ad = await c.env.DB.prepare('SELECT id, user_id FROM public_ads WHERE id = ?')
+    .bind(adId)
+    .first<{ id: string; user_id: string }>();
+  if (!ad) {
+    return c.json({ error: 'Este aviso no está disponible para reportar.' }, 404);
+  }
+  if (ad.user_id === user.id) {
+    return c.json({ error: 'No puedes reportar tu propia publicación.' }, 400);
+  }
+
+  const existing = await c.env.DB.prepare(
+    `SELECT id FROM ad_reports WHERE ad_id = ? AND reporter_id = ? AND status = 'open' LIMIT 1`,
+  )
+    .bind(adId, user.id)
+    .first<{ id: string }>();
+  if (existing) {
+    return c.json({ error: 'Ya tienes un reporte abierto para este aviso. Moderación lo revisará pronto.' }, 409);
+  }
+
+  const reportId = `rep-${crypto.randomUUID()}`;
+  await c.env.DB.prepare(
+    `INSERT INTO ad_reports (id, ad_id, reporter_id, reason, details, status)
+     VALUES (?, ?, ?, ?, ?, 'open')`,
+  )
+    .bind(reportId, adId, user.id, parsed.data.reason, parsed.data.details)
+    .run();
+
+  return c.json({ id: reportId, status: 'open', message: 'Reporte enviado a moderación.' }, 201);
 });
 
 /**

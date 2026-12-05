@@ -13,6 +13,7 @@ import {
 import { api } from '../lib/api.js';
 
 import { AdminAccounts } from './AdminAccounts.js';
+import { AdminReports } from './AdminReports.js';
 
 interface AdminDrawerProps {
   currentUserId: string;
@@ -356,16 +357,12 @@ export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerP
           )}
 
           {section === 'reports' && (
-            <section aria-labelledby="admin-reports" className="space-y-4">
-              <h3 id="admin-reports" className="text-xl font-extrabold text-ink">Reportes de usuarios</h3>
-              <div className="pg-surface flex items-start gap-3 p-4">
-                <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-ink" />
-                <div>
-                  <p className="text-sm font-bold text-ink">Bandeja pendiente de conexión</p>
-                  <p className="mt-1 text-sm text-muted">El formulario de aviso guarda borradores en el navegador de quien reporta. Los reportes enviados por usuarios aparecerán aquí cuando se habilite el envío.</p>
-                </div>
-              </div>
-            </section>
+            <AdminReports
+              onResolved={() => {
+                onReviewed();
+                void loadData();
+              }}
+            />
           )}
 
           {section === 'moderation' && (

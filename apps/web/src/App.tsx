@@ -25,6 +25,7 @@ import { PublishModal } from './components/PublishModal.js';
 import { AdDetailModal } from './components/AdDetailModal.js';
 import { OrdersPage } from './components/MarketOrders.js';
 import { ChatModal } from './components/ChatModal.js';
+import { ChatsPage } from './components/ChatsPage.js';
 import { AdminDrawer } from './components/AdminDrawer.js';
 import { AccountPage } from './components/AccountPage.js';
 import { BoostPage } from './components/BoostPage.js';
@@ -95,7 +96,8 @@ export function App() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [selectedAd, setSelectedAd] = useState<AdDTO | null>(null);
-  const [chatAd, setChatAd] = useState<AdDTO | null>(null);
+  const [chatAd, setChatAd] = useState<Pick<AdDTO, 'id' | 'title' | 'description' | 'userId'> | null>(null);
+  const [chatPeer, setChatPeer] = useState<{ id: string; name?: string } | null>(null);
   const [advertiser, setAdvertiser] = useState<{ id: string; name: string } | null>(null);
   const saved = useSavedMarketplace(user?.id);
   const savedNews = useSavedSearchChecks(saved.searches, user?.id);
@@ -339,8 +341,22 @@ export function App() {
     }
     if (ad.userId === user.id) return;
     setSelectedAd(null);
+    setChatPeer(null);
     setChatAd(ad);
   }
+
+  useEffect(() => {
+    const sharedAdId = new URLSearchParams(window.location.search).get('ad');
+    if (!sharedAdId) return;
+    void api
+      .getAd(sharedAdId)
+      .then(({ data }) => {
+        if (data.ad) setSelectedAd(data.ad);
+      })
+      .catch(() => {
+        setToast('El aviso compartido ya no está disponible.');
+      });
+  }, []);
 
   async function openPublicAd(adId: string) {
     const request = ++detailRequest.current;
@@ -424,6 +440,7 @@ export function App() {
         onExplore={changeCatalogView}
         onAccount={() => user ? goToSection('account') : setAuthPurpose('sign-in')}
         onPublications={() => goToSection('mine')}
+        onChats={() => goToSection('chats')}
         onOrders={() => goToSection('orders')}
         pendingOrders={pendingOrders}
         onSaved={() => goToSection('saved')}
@@ -569,6 +586,19 @@ export function App() {
           onOpenSearch={openSavedSearch}
           onRemoveSearch={saved.removeSearch}
           onMarkSeen={saved.markSearchSeen}
+        />
+      ) : tab === 'chats' && user ? (
+        <ChatsPage
+          onBack={() => goToSection('explore')}
+          onOpenThread={(thread) => {
+            setChatPeer({ id: thread.buyerId, name: thread.peerName });
+            setChatAd({
+              id: thread.adId,
+              title: thread.adTitle,
+              description: '',
+              userId: thread.ownerId,
+            });
+          }}
         />
       ) : tab === 'orders' && user ? (
         <OrdersPage userId={user.id} onChange={() => { setOrderRefresh((n) => n + 1); void loadCatalog(); }} />
@@ -799,7 +829,16 @@ export function App() {
           openCatalogAd(ad);
         }} />
       )}
-      <ChatModal ad={chatAd} currentUser={user} onClose={() => setChatAd(null)} />
+      <ChatModal
+        ad={chatAd}
+        currentUser={user}
+        peerId={chatPeer?.id}
+        peerName={chatPeer?.name}
+        onClose={() => {
+          setChatAd(null);
+          setChatPeer(null);
+        }}
+      />
       {adminOpen && user?.role === 'admin' && (
         <AdminDrawer currentUserId={user.id} onClose={() => setAdminOpen(false)} onReviewed={() => void loadCatalog()} />
       )}

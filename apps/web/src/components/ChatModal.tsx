@@ -5,24 +5,29 @@ import { buildWsUrl } from '../lib/api.js';
 import { WhatsAppContact } from './WhatsAppContact.js';
 
 interface ChatModalProps {
-  ad: AdDTO | null;
+  ad: Pick<AdDTO, 'id' | 'title' | 'description' | 'userId'> | null;
   currentUser: UserDTO | null;
+  peerId?: string;
+  peerName?: string;
   onClose: () => void;
 }
 
-export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
+export function ChatModal({ ad, currentUser, peerId, peerName, onClose }: ChatModalProps) {
   const [messages, setMessages] = useState<ChatMessageDTO[]>([]);
   const [input, setInput] = useState('');
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
   const wsRef = useRef<WebSocket | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
+  const effectivePeer = peerId ?? (ad && currentUser && currentUser.id !== ad.userId ? currentUser.id : undefined);
+
   useEffect(() => {
     if (!ad || !currentUser) return;
 
     setMessages([]);
     setStatus('connecting');
-    const ws = new WebSocket(buildWsUrl(`/api/chat/${encodeURIComponent(ad.id)}/ws`));
+    const peerQuery = effectivePeer ? `?peer=${encodeURIComponent(effectivePeer)}` : '';
+    const ws = new WebSocket(buildWsUrl(`/api/chat/${encodeURIComponent(ad.id)}/ws${peerQuery}`));
     wsRef.current = ws;
 
     let current = true;
@@ -52,7 +57,7 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
       ws.close();
       wsRef.current = null;
     };
-  }, [ad, currentUser]);
+  }, [ad, currentUser, effectivePeer]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -73,10 +78,12 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
       <div className="pg-surface flex h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-b-none shadow-2xl sm:h-[min(620px,90dvh)] sm:rounded-b-3xl">
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate text-base font-extrabold text-ink">{ad.title}</p>
+            <p className="truncate text-base font-extrabold text-ink">
+              {peerName ? `${peerName} · ${ad.title}` : ad.title}
+            </p>
             <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
               <span className="inline-flex items-center gap-1 text-success-ink">
-                <Lock className="h-3 w-3" /> Chat privado sin exponer teléfono
+                <Lock className="h-3 w-3" /> Chat privado 1-a-1
               </span>
               <span>·</span>
               <span className="inline-flex items-center gap-1">
@@ -95,7 +102,9 @@ export function ChatModal({ ad, currentUser, onClose }: ChatModalProps) {
           </button>
         </div>
 
-        {currentUser?.id !== ad.userId && <div className="px-4 [&:has(a)]:py-2"><WhatsAppContact ad={ad} /></div>}
+        {currentUser?.id !== ad.userId && 'expiresAt' in ad && (
+          <div className="px-4 [&:has(a)]:py-2"><WhatsAppContact ad={ad as AdDTO} /></div>
+        )}
         <div className="flex-1 space-y-2.5 overflow-y-auto bg-canvas p-4">
           {messages.length === 0 ? (
             <div className="rounded-xl bg-surface p-4 text-center text-xs text-quiet shadow-2xs">
