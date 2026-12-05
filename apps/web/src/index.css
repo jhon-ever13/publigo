@@ -32,72 +32,102 @@
 @layer base {
   :root {
     color-scheme: light;
-    --pg-canvas: #f8f9fb;
+    --pg-canvas: #f6f8fb;
     --pg-surface: #ffffff;
-    --pg-subtle: #f2f4f7;
-    --pg-raised: #e9edf2;
-    --pg-line: #e0e5eb;
-    --pg-line-strong: #c4cbd6;
-    --pg-ink: #172235;
-    --pg-muted: #46566b;
-    --pg-quiet: #58677a;
-    --pg-strong: #22334c;
+    --pg-subtle: #eff3f8;
+    --pg-raised: #e5ebf3;
+    --pg-line: #e2e8f0;
+    --pg-line-strong: #cbd5e1;
+    --pg-ink: #0f172a;
+    --pg-muted: #475569;
+    --pg-quiet: #64748b;
+    --pg-strong: #0f172a;
     --pg-on-strong: #ffffff;
-    --pg-accent-soft: #fff7e5;
-    --pg-accent-line: #e5c583;
-    --pg-accent-ink: #81500e;
-    --pg-success-soft: #eaf7ef;
-    --pg-success-line: #abd5ba;
-    --pg-success-ink: #235e42;
-    --pg-match-soft: #f1edf9;
-    --pg-match-line: #cbbde6;
-    --pg-match-ink: #65478c;
-    --pg-danger-soft: #fceef0;
-    --pg-danger-line: #e8b9c0;
-    --pg-danger-ink: #8f3146;
-    --pg-info-soft: #e9f5f3;
-    --pg-info-line: #afd2cd;
-    --pg-info-ink: #315e59;
+    --pg-accent-soft: #fff7e6;
+    --pg-accent-line: #f3cc7a;
+    --pg-accent-ink: #92400e;
+    --pg-success-soft: #ecfdf3;
+    --pg-success-line: #a7e3be;
+    --pg-success-ink: #166534;
+    --pg-match-soft: #f5f3ff;
+    --pg-match-line: #d8ccfb;
+    --pg-match-ink: #5b21b6;
+    --pg-danger-soft: #fff1f2;
+    --pg-danger-line: #fecdd3;
+    --pg-danger-ink: #9f1239;
+    --pg-info-soft: #ecfeff;
+    --pg-info-line: #a5f3fc;
+    --pg-info-ink: #155e75;
+    --pg-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.03);
+    --pg-shadow-md: 0 10px 25px -10px rgba(15, 23, 42, 0.14), 0 4px 10px -6px rgba(15, 23, 42, 0.08);
   }
 
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --pg-canvas: #111720;
-    --pg-surface: #171f2b;
-    --pg-subtle: #1c2634;
-    --pg-raised: #273447;
-    --pg-line: #303e51;
-    --pg-line-strong: #485970;
-    --pg-ink: #eef3fa;
-    --pg-muted: #c1cddc;
-    --pg-quiet: #a4b2c5;
-    --pg-strong: #cbd8eb;
-    --pg-on-strong: #142033;
-    --pg-accent-soft: #302518;
-    --pg-accent-line: #624a25;
-    --pg-accent-ink: #edc47d;
-    --pg-success-soft: #172b23;
-    --pg-success-line: #365b48;
-    --pg-success-ink: #94d2ad;
-    --pg-match-soft: #272133;
-    --pg-match-line: #514366;
-    --pg-match-ink: #cdb9ed;
-    --pg-danger-soft: #302025;
-    --pg-danger-line: #694149;
-    --pg-danger-ink: #f0a8b7;
-    --pg-info-soft: #192c2b;
-    --pg-info-line: #3b5d59;
-    --pg-info-ink: #9fd2cc;
+    --pg-canvas: #0b111c;
+    --pg-surface: #121a28;
+    --pg-subtle: #182234;
+    --pg-raised: #223047;
+    --pg-line: #243247;
+    --pg-line-strong: #374a66;
+    --pg-ink: #f1f5f9;
+    --pg-muted: #b8c6d9;
+    --pg-quiet: #8ea1bc;
+    --pg-strong: #f8fafc;
+    --pg-on-strong: #0b111c;
+    --pg-accent-soft: #2b2112;
+    --pg-accent-line: #6b4e1e;
+    --pg-accent-ink: #fbbf24;
+    --pg-success-soft: #10281f;
+    --pg-success-line: #285c45;
+    --pg-success-ink: #6ee7b7;
+    --pg-match-soft: #221a36;
+    --pg-match-line: #4d3b75;
+    --pg-match-ink: #c4b5fd;
+    --pg-danger-soft: #2d161d;
+    --pg-danger-line: #6e2d3f;
+    --pg-danger-ink: #fda4af;
+    --pg-info-soft: #102730;
+    --pg-info-line: #26596b;
+    --pg-info-ink: #67e8f9;
+    --pg-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --pg-shadow-md: 0 14px 30px -12px rgba(0, 0, 0, 0.55);
   }
 
   body {
     font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
-    @apply bg-canvas text-ink;
+    @apply bg-canvas text-ink antialiased;
   }
 
   html:has(#publigo-navigation[open]) {
     overflow: hidden;
   }
+
+  /* Transición suave de respaldo cuando no hay View Transitions API */
+  html.theme-transitioning,
+  html.theme-transitioning *,
+  html.theme-transitioning *::before,
+  html.theme-transitioning *::after {
+    transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 260ms ease,
+      box-shadow 320ms ease !important;
+  }
+}
+
+/* Animación circular limpia con View Transitions API */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
 }
 
 @layer components {
@@ -106,25 +136,39 @@
   }
 
   .pg-surface {
+    box-shadow: var(--pg-shadow-sm);
     @apply rounded-2xl border border-line bg-surface;
   }
 
+  .pg-card {
+    box-shadow: var(--pg-shadow-sm);
+    @apply rounded-2xl border border-line bg-surface transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong;
+  }
+
+  .pg-card:hover {
+    box-shadow: var(--pg-shadow-md);
+  }
+
   .pg-primary {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:opacity-60;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 via-amber-400 to-orange-400 px-4 text-sm font-bold text-slate-950 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:from-amber-300 hover:to-orange-300 hover:shadow-md active:translate-y-0 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:pointer-events-none disabled:opacity-55;
+  }
+
+  .pg-secondary {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-3.5 text-sm font-semibold text-ink shadow-2xs transition-all duration-150 hover:bg-subtle active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:opacity-50;
   }
 
   .pg-field {
-    @apply min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-base text-ink focus:border-accent-ink focus:outline-hidden focus:ring-2 focus:ring-accent-line sm:text-sm;
+    @apply min-h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-base text-ink transition-colors focus:border-amber-500 focus:outline-hidden focus:ring-2 focus:ring-amber-400/30 sm:text-sm;
   }
 
   .pg-close {
-    @apply grid size-11 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink;
+    @apply grid size-10 shrink-0 place-items-center rounded-xl text-muted transition-all duration-150 hover:bg-raised hover:text-ink active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   #publigo-navigation[open] {
-    animation: sidebar-enter 180ms ease-out;
+    animation: sidebar-enter 200ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   @keyframes sidebar-enter {

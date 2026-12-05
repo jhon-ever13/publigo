@@ -8,7 +8,9 @@ import {
   MapPin,
   Menu,
   MessageCircle,
+  Moon,
   Plus,
+  Sun,
   User as UserIcon,
 } from 'lucide-react';
 import {
@@ -35,6 +37,7 @@ import { WhatsAppContact } from './components/WhatsAppContact.js';
 import { catalogParams, emptyCatalogFilters, hasPriceOrOrder, loadContactPhone, publicAdContact, searchAllAds, storeContactPhone, type CatalogSearch } from './lib/marketplace.js';
 import { useSavedMarketplace, useSavedSearchChecks } from './lib/savedMarketplace.js';
 import { currentOwnerAd, isPublicAd, remainingTime, useServerTime } from './lib/publicationTime.js';
+import { useThemePreference } from './lib/theme.js';
 
 const catalogPageSize = 18;
 
@@ -42,6 +45,7 @@ export function App() {
   const now = useServerTime();
   const [user, setUser] = useState<UserDTO | null>(null);
   const [tab, setTab] = useState<AppSection>('explore');
+  const { isDark, toggleLightDark } = useThemePreference();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [phone, setPhone] = useState('');
   const [boostAdId, setBoostAdId] = useState('');
@@ -427,8 +431,8 @@ export function App() {
         onPublish={startPublishing}
         onAdmin={() => setAdminOpen(true)}
       />
-      <header className="sticky top-0 z-20 border-b border-line bg-surface">
-        <div className="relative mx-auto flex min-h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur-md">
+        <div className="relative mx-auto flex min-h-15 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -436,16 +440,45 @@ export function App() {
               aria-expanded={mobileMenuOpen}
               aria-controls={mobileMenuOpen ? 'publigo-navigation' : undefined}
               onClick={() => { setShowAlerts(false); setMobileMenuOpen(true); }}
-              className="grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-ink hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 lg:hidden"
+              className="grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-ink transition hover:bg-raised active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 lg:hidden"
             >
               <Menu aria-hidden="true" className="size-5" />
             </button>
-            <span className="truncate text-sm font-extrabold tracking-tight text-ink lg:hidden">PubliGo</span>
-            {tab === 'explore' && <span className="hidden text-sm font-semibold text-muted lg:block">Explorar</span>}
+            <span className="truncate text-base font-extrabold tracking-tight text-ink lg:hidden">
+              PubliGo<span className="text-amber-500">.</span>
+            </span>
+            {tab === 'explore' && (
+              <span className="hidden text-sm font-bold tracking-tight text-ink lg:block">
+                Explorar en Ayacucho
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
-            <button type="button" onClick={startPublishing} className="pg-primary px-3 lg:hidden">
+            <button
+              type="button"
+              onClick={(event) =>
+                toggleLightDark({ clientX: event.clientX, clientY: event.clientY })
+              }
+              aria-label={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              title={isDark ? 'Modo claro' : 'Modo oscuro'}
+              className="relative grid size-10 place-items-center overflow-hidden rounded-xl border border-line bg-subtle text-ink transition-all duration-200 hover:bg-raised active:scale-95 focus-visible:outline-2 focus-visible:outline-amber-500"
+            >
+              <Sun
+                aria-hidden="true"
+                className={`size-4 text-amber-500 transition-all duration-300 ${
+                  isDark ? 'rotate-0 scale-100 opacity-100' : 'rotate-90 scale-0 opacity-0'
+                }`}
+              />
+              <Moon
+                aria-hidden="true"
+                className={`absolute size-4 text-slate-700 transition-all duration-300 ${
+                  isDark ? '-rotate-90 scale-0 opacity-0' : 'rotate-0 scale-100 opacity-100'
+                }`}
+              />
+            </button>
+
+            <button type="button" onClick={startPublishing} className="pg-primary px-3.5 lg:hidden">
               <Plus aria-hidden="true" className="size-4" /> Publicar
             </button>
             {user && (
@@ -614,20 +647,25 @@ export function App() {
             {displayedAds.map((ad) => (
               <article
                 key={ad.id}
-                className={`pg-surface relative flex flex-col overflow-hidden transition-colors hover:border-line-strong focus-within:border-accent-ink ${
-                  ad.isFeatured ? 'border-accent-line' : ''
+                className={`pg-card group relative flex flex-col overflow-hidden focus-within:border-amber-500 ${
+                  ad.isFeatured ? 'border-accent-line ring-1 ring-accent-line/60' : ''
                 }`}
               >
-                <div className="relative">
+                <div className="relative overflow-hidden">
                   {ad.mediaUrls[0] ? (
-                    <img src={mediaUrl(ad.mediaUrls[0])} alt={ad.title} loading="lazy" className="aspect-video w-full bg-subtle object-cover" />
+                    <img
+                      src={mediaUrl(ad.mediaUrls[0])}
+                      alt={ad.title}
+                      loading="lazy"
+                      className="aspect-video w-full bg-subtle object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
                   ) : (
                     <div className="grid aspect-video w-full place-items-center bg-subtle text-quiet">
                       <Image aria-hidden="true" className="size-6" />
                     </div>
                   )}
                   {ad.isFeatured && (
-                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-1 text-xs font-semibold text-accent-ink">
+                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 shadow-sm">
                       <Flame aria-hidden="true" className="size-3.5" /> Destacado
                     </span>
                   )}
@@ -671,8 +709,8 @@ export function App() {
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <div className="relative z-10 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => startContact(ad)} aria-label={`Contactar por ${ad.title}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line-strong px-3 text-sm font-semibold text-ink hover:bg-subtle">
-                      <MessageCircle aria-hidden="true" className="size-4" /> Chat
+                    <button type="button" onClick={() => startContact(ad)} aria-label={`Contactar por ${ad.title}`} className="pg-secondary min-h-10 px-3 text-xs font-bold">
+                      <MessageCircle aria-hidden="true" className="size-4 text-accent-ink" /> Chat
                     </button>
                     <WhatsAppContact ad={ad} />
                     </div>
@@ -680,12 +718,12 @@ export function App() {
                       type="button"
                       onClick={() => openCatalogAd(ad)}
                       aria-label={`Ver detalle de ${ad.title}`}
-                      className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted hover:bg-subtle after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-accent-ink"
+                      className="inline-flex min-h-10 items-center gap-1 rounded-xl px-2.5 text-xs font-bold text-muted transition hover:bg-subtle hover:text-ink after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-accent-ink"
                     >
                       Ver detalle <ArrowUpRight aria-hidden="true" className="size-3.5" />
                     </button>
                     <button type="button" aria-pressed={saved.ads.includes(ad.id)} aria-label={`Guardar aviso: ${ad.title}`} onClick={() => saved.toggleAd(ad.id)}
-                      className="relative z-10 ml-auto grid size-11 place-items-center rounded-lg text-muted hover:bg-subtle aria-pressed:bg-accent-soft aria-pressed:text-accent-ink">
+                      className="relative z-10 ml-auto grid size-10 place-items-center rounded-xl border border-transparent text-muted transition-all hover:border-line hover:bg-subtle active:scale-95 aria-pressed:border-accent-line aria-pressed:bg-accent-soft aria-pressed:text-accent-ink">
                       <Bookmark aria-hidden="true" className="size-4" />
                     </button>
                   </div>

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, Layers3, LogIn, Megaphone, Moon, Package, Plus, Shield, X } from 'lucide-react';
+import { Bookmark, Layers3, LogIn, Megaphone, Monitor, Moon, Package, Plus, Shield, Sun, X } from 'lucide-react';
 import type { AdType, UserDTO } from '@anunciaedge/shared';
+import { useThemePreference, type ThemePreference } from '../lib/theme.js';
 
 const catalogViews = [
   { id: '', label: 'Todos', icon: Layers3 },
@@ -27,49 +28,22 @@ interface SidebarProps {
   onAdmin: () => void;
 }
 
-const navItem = 'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-semibold transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink';
-const selected = 'bg-accent-soft text-accent-ink';
-const idle = 'text-muted';
+const navItem = 'flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 text-left text-sm font-semibold transition-all duration-150 hover:bg-raised active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink';
+const selected = 'bg-accent-soft text-accent-ink shadow-2xs ring-1 ring-accent-line/60';
+const idle = 'text-muted hover:text-ink';
 const desktopQuery = '(min-width: 64rem)';
-const appearances = [
-  { value: 'system', label: 'Sistema' },
-  { value: 'light', label: 'Claro' },
-  { value: 'dark', label: 'Oscuro' },
-] as const;
-type Appearance = (typeof appearances)[number]['value'];
+const appearances: Array<{ value: ThemePreference; label: string; icon: typeof Sun }> = [
+  { value: 'light', label: 'Claro', icon: Sun },
+  { value: 'dark', label: 'Oscuro', icon: Moon },
+  { value: 'system', label: 'Auto', icon: Monitor },
+];
 
 export function AppSidebar({
   section, catalogView, user, mobileOpen, onMobileClose, onExplore, onAccount, onPublications, onSaved, unreadSearches, onPublish, onAdmin, onOrders, pendingOrders,
 }: SidebarProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
-  const [appearance, setAppearance] = useState<Appearance>(() => {
-    const preference = document.documentElement.dataset.themePreference;
-    return preference === 'light' || preference === 'dark' ? preference : 'system';
-  });
-
-  useEffect(() => {
-    const system = window.matchMedia('(prefers-color-scheme: dark)');
-    function applyAppearance() {
-      const dark = appearance === 'dark' || (appearance === 'system' && system.matches);
-      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-      if (themeColor) themeColor.content = dark ? '#111720' : '#f8f9fb';
-    }
-    applyAppearance();
-    if (appearance !== 'system') return;
-    system.addEventListener('change', applyAppearance);
-    return () => system.removeEventListener('change', applyAppearance);
-  }, [appearance]);
-
-  function changeAppearance(value: Appearance) {
-    setAppearance(value);
-    try {
-      localStorage.setItem('publigo-theme', value);
-    } catch {
-      // La preferencia sigue disponible mientras la aplicación esté abierta.
-    }
-  }
+  const { preference, changeTheme } = useThemePreference();
 
   useEffect(() => {
     const breakpoint = window.matchMedia(desktopQuery);
@@ -98,11 +72,21 @@ export function AppSidebar({
   function renderMenu(mobile: boolean) {
     return (
       <div className="flex h-full flex-col overflow-y-auto bg-canvas px-3 pb-4 pt-4 text-ink">
-        <div className="mb-5 flex items-center justify-between gap-2 px-2">
-          <button type="button" onClick={() => navigate(() => onExplore(''))} aria-label="PubliGo, explorar avisos" className="flex min-w-0 items-center gap-3 rounded-xl text-left">
+        <div className="mb-5 flex items-center justify-between gap-2 px-1">
+          <button
+            type="button"
+            onClick={() => navigate(() => onExplore(''))}
+            aria-label="PubliGo, explorar avisos"
+            className="flex min-w-0 items-center gap-2.5 rounded-xl p-1 text-left transition hover:bg-subtle"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-xs font-black text-slate-950 shadow-sm">
+              PG
+            </span>
             <span className="min-w-0">
-              <span className="block text-lg font-extrabold tracking-tight">PubliGo<span className="text-accent-ink">.</span></span>
-              <span className="block text-xs font-medium text-quiet">Ayacucho</span>
+              <span className="block text-base font-extrabold tracking-tight text-ink">
+                PubliGo<span className="text-amber-500">.</span>
+              </span>
+              <span className="block text-[11px] font-medium text-quiet">Ayacucho</span>
             </span>
           </button>
           {mobile && (
@@ -186,14 +170,35 @@ export function AppSidebar({
             )}
           </div>
         </nav>
-        <label className="mt-auto flex items-center gap-2 border-t border-line px-2 pt-3 text-xs font-semibold text-muted">
-          <Moon aria-hidden="true" className="size-4 shrink-0" />
-          Apariencia
-          <select value={appearance} onChange={(event) => changeAppearance(event.target.value as Appearance)}
-            className="ml-auto min-h-10 rounded-lg border border-line bg-surface px-2 text-xs font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent-ink">
-            {appearances.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+        <div className="mt-auto border-t border-line pt-3">
+          <p className="mb-2 px-1 text-[11px] font-bold uppercase tracking-wider text-quiet">Apariencia</p>
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-subtle p-1">
+            {appearances.map(({ value, label, icon: Icon }) => {
+              const active = preference === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={(event) =>
+                    changeTheme(value, { clientX: event.clientX, clientY: event.clientY })
+                  }
+                  className={`inline-flex min-h-9 items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold transition-all duration-200 ${
+                    active
+                      ? 'bg-surface text-ink shadow-xs ring-1 ring-line'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    className={`size-3.5 transition-transform duration-300 ${active ? 'scale-110 text-amber-500' : ''}`}
+                  />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     );
   }
