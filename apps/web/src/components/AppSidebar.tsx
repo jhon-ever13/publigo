@@ -148,9 +148,17 @@ export function AppSidebar({
                     : 'border-line bg-subtle/60 text-ink hover:bg-raised'
                 }`}
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-500 text-xs font-extrabold text-slate-950">
-                  {user.name.trim().split(/\s+/u).slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase()}
-                </span>
+                {user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="size-9 shrink-0 rounded-lg object-cover ring-1 ring-line"
+                  />
+                ) : (
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-xs font-extrabold text-slate-950">
+                    {user.name.trim().split(/\s+/u).slice(0, 2).map((p) => p[0] ?? '').join('').toUpperCase()}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs font-bold">{user.name}</span>
                   <span className="block truncate text-[11px] text-muted">{user.district}</span>

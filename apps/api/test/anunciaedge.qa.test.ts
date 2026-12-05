@@ -804,4 +804,155 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
     }
     expect(lastStatus).toBe(429);
   });
+
+  it('CP-11 (Foto de perfil R2 + D1): Sube, sirve y elimina avatar del usuario autenticado', async () => {
+    const reg = await registerUser({
+      name: 'Perfil Profesional',
+      email: 'cp11-avatar@ayacucho.pe',
+      role: 'mype',
+      district: 'Huamanga',
+    });
+    const { token } = (await reg.json()) as { token: string };
+
+    const formData = new FormData();
+    const fakeWebp = new File([new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x01])], 'avatar.webp', {
+      type: 'image/webp',
+    });
+    formData.append('avatar', fakeWebp);
+
+    const uploadRes = await SELF.fetch('https://api.anunciaedge.local/api/auth/me/avatar', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    expect(uploadRes.status).toBe(200);
+    const { user: updated } = (await uploadRes.json()) as { user: { avatarUrl?: string } };
+    expect(updated.avatarUrl).toMatch(/^\/api\/media\/avatars%2F/);
+
+    // Verificar lectura pública cacheable desde R2
+    const mediaRes = await SELF.fetch(`https://api.anunciaedge.local${updated.avatarUrl}`);
+    expect(mediaRes.status).toBe(200);
+    expect(mediaRes.headers.get('Cache-Control')).toContain('immutable');
+    await mediaRes.arrayBuffer();
+
+    // Eliminar avatar y confirmar 404 posterior
+    const delRes = await SELF.fetch('https://api.anunciaedge.local/api/auth/me/avatar', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(delRes.status).toBe(200);
+    const { user: cleared } = (await delRes.json()) as { user: { avatarUrl?: string } };
+    expect(cleared.avatarUrl).toBeUndefined();
+
+    const afterDel = await SELF.fetch(`https://api.anunciaedge.local${updated.avatarUrl}`);
+    expect(afterDel.status).toBe(404);
+  });
+
+  it('CP-12 (Admin Control Total): Listar cuentas, ver actividad, bloquear/desbloquear y eliminar en D1', async () => {
+    const reg = await registerUser({
+      name: 'Cuenta Auditada',
+      email: 'cp12-user@ayacucho.pe',
+      role: 'mype',
+      district: 'Carmen Alto',
+    });
+    expect(reg.status).toBe(201);
+    const { token, user } = (await reg.json()) as { token: string; user: { id: string } };
+
+    // Crear un aviso para verificar visibilidad en actividad
+    const adRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'need',
+        title: 'Aviso de prueba para auditoría de cuenta',
+        description: 'Contenido válido para verificar el panel de actividad administrativa.',
+        category: 'Comunicados y anuncios generales',
+        district: 'Carmen Alto',
+        pricePen: 0,
+      }),
+    });
+    expect(adRes.status).toBe(201);
+
+    const adminToken = await issueJwt(
+      {
+        id: 'usr-admin-cp12',
+        email: 'admin-cp12@anunciaedge.pe',
+        name: 'Admin CP12',
+        role: 'admin',
+        district: 'Huamanga',
+      },
+      testEnv,
+    );
+    const adminHeaders = { Authorization: `Bearer ${adminToken}` };
+
+    // 1. Listar cuentas
+    const listRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/admin/users?q=${encodeURIComponent('cp12-user@ayacucho.pe')}`,
+      { headers: adminHeaders },
+    );
+    expect(listRes.status).toBe(200);
+    const listData = (await listRes.json()) as {
+      items: Array<{ id: string; status: string; adsTotal: number }>;
+      total: number;
+    };
+    expect(listData.total).toBe(1);
+    expect(listData.items[0]?.id).toBe(user.id);
+    expect(listData.items[0]?.adsTotal).toBe(1);
+
+    // 2. Ver actividad detallada
+    const actRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/admin/users/${user.id}/activity`,
+      { headers: adminHeaders },
+    );
+    expect(actRes.status).toBe(200);
+    const actData = (await actRes.json()) as {
+      summary: { adsTotal: number };
+      ads: Array<{ title: string }>;
+    };
+    expect(actData.summary.adsTotal).toBe(1);
+    expect(actData.ads[0]?.title).toContain('auditoría de cuenta');
+
+    // 3. Bloquear cuenta -> revoca acceso en /me y bloquea login
+    const suspRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/admin/users/${user.id}/suspend`,
+      { method: 'POST', headers: adminHeaders },
+    );
+    expect(suspRes.status).toBe(200);
+
+    const blockedMe = await SELF.fetch('https://api.anunciaedge.local/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(blockedMe.status).toBe(403);
+
+    const blockedLogin = await SELF.fetch('https://api.anunciaedge.local/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'cp12-user@ayacucho.pe', password: 'PasswordSegura123!' }),
+    });
+    expect(blockedLogin.status).toBe(403);
+
+    // 4. Desbloquear cuenta -> recupera acceso
+    const reactRes = await SELF.fetch(
+      `https://api.anunciaedge.local/api/admin/users/${user.id}/reactivate`,
+      { method: 'POST', headers: adminHeaders },
+    );
+    expect(reactRes.status).toBe(200);
+
+    const okMe = await SELF.fetch('https://api.anunciaedge.local/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(okMe.status).toBe(200);
+
+    // 5. Eliminar cuenta permanentemente
+    const delRes = await SELF.fetch(`https://api.anunciaedge.local/api/admin/users/${user.id}`, {
+      method: 'DELETE',
+      headers: adminHeaders,
+    });
+    expect(delRes.status).toBe(200);
+
+    const deletedMe = await SELF.fetch('https://api.anunciaedge.local/api/auth/me', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(deletedMe.status).toBe(401);
+  });
 });

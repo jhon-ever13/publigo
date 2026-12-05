@@ -6,6 +6,7 @@ export interface UserDTO {
   email: string;
   role: UserRole;
   district: AyacuchoDistrict;
+  avatarUrl?: string;
   createdAt: string;
 }
 

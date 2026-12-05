@@ -49,8 +49,66 @@ export interface ApiResult<T> {
   cacheHeader: string | null;
 }
 
-export type AdminAccount = UserDTO & { status: 'active' | 'suspended' };
+export type AdminAccount = UserDTO & {
+  status: 'active' | 'suspended';
+  suspendedAt?: string | null;
+  adsTotal?: number;
+  activeAds?: number;
+  ordersTotal?: number;
+};
 export type AccountAction = 'suspend' | 'reactivate' | 'delete' | 'recover';
+
+export interface AdminUserActivity {
+  account: AdminAccount;
+  summary: {
+    adsTotal: number;
+    activeAds: number;
+    rejectedAds: number;
+    ordersTotal: number;
+    campaignsTotal: number;
+  };
+  ads: Array<{
+    id: string;
+    type: AdType;
+    title: string;
+    category: string;
+    district: string;
+    pricePen: number;
+    status: AdDTO['status'];
+    moderationStatus: 'pending' | 'approved' | 'rejected';
+    isFeatured: boolean;
+    closedByOwner: boolean;
+    sold: boolean;
+    createdAt: string;
+  }>;
+  orders: Array<{
+    id: string;
+    adId: string;
+    adTitle: string;
+    roleInOrder: 'buyer' | 'seller';
+    kind: string;
+    amountPen: number;
+    status: string;
+    createdAt: string;
+  }>;
+  moderationLogs: Array<{
+    id: string;
+    adId: string;
+    adTitle: string;
+    verdict: string;
+    reason: string;
+    createdAt: string;
+  }>;
+  campaigns: Array<{
+    id: string;
+    adId: string;
+    adTitle: string;
+    daysDuration: number;
+    amountPen: number;
+    paymentStatus: string;
+    createdAt: string;
+  }>;
+}
 
 export interface PublicationEvent {
   id: number;
@@ -128,12 +186,12 @@ export const api = {
     return response.blob();
   },
   renewAd(ad: AdDTO, durationDays: number) {
-    return request<{ ad: AdDTO }>(`/api/ads/${encodeURIComponent(ad.id)}/renew`, {
+    return request<{ ad: AdDTO }>(`/api/listings/${encodeURIComponent(ad.id)}/renew`, {
       method: 'POST', body: JSON.stringify({ expectedExpiresAt: ad.expiresAt, durationDays }),
     });
   },
   adHistory(id: string) {
-    return request<{ items: PublicationEvent[] }>(`/api/ads/${encodeURIComponent(id)}/history`);
+    return request<{ items: PublicationEvent[] }>(`/api/listings/${encodeURIComponent(id)}/history`);
   },
   orders() {
     return request<{ items: MarketOrder[] }>('/api/orders');
@@ -185,6 +243,21 @@ export const api = {
     });
   },
 
+  uploadAvatar(file: File) {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    return request<{ user: UserDTO }>('/api/auth/me/avatar', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  deleteAvatar() {
+    return request<{ user: UserDTO }>('/api/auth/me/avatar', {
+      method: 'DELETE',
+    });
+  },
+
   listAds(params: {
     type?: AdType;
     category?: AdCategory;
@@ -207,23 +280,23 @@ export const api = {
       items: AdDTO[];
       pagination: { page: number; limit: number; total: number };
       cache: 'HIT' | 'MISS';
-    }>(`/api/ads${qs ? `?${qs}` : ''}`);
+    }>(`/api/listings${qs ? `?${qs}` : ''}`);
   },
 
   myAds() {
-    return request<{ items: AdDTO[] }>('/api/ads/mine');
+    return request<{ items: AdDTO[] }>('/api/listings/mine');
   },
 
   getAd(id: string) {
-    return request<{ ad: AdDTO; cache: 'HIT' | 'MISS' }>(`/api/ads/${encodeURIComponent(id)}`);
+    return request<{ ad: AdDTO; cache: 'HIT' | 'MISS' }>(`/api/listings/${encodeURIComponent(id)}`);
   },
 
   getAdMatches(id: string) {
-    return request<{ matches: AdMatchDTO[] }>(`/api/ads/${encodeURIComponent(id)}/matches`);
+    return request<{ matches: AdMatchDTO[] }>(`/api/listings/${encodeURIComponent(id)}/matches`);
   },
 
   createAd(formData: FormData) {
-    return request<{ ad: AdDTO; queued: boolean; message: string }>('/api/ads', {
+    return request<{ ad: AdDTO; queued: boolean; message: string }>('/api/listings', {
       method: 'POST',
       body: formData,
     });
@@ -248,14 +321,14 @@ export const api = {
       status?: 'active' | 'paused';
     },
   ) {
-    return request<{ ad: AdDTO | null }>(`/api/ads/${encodeURIComponent(id)}`, {
+    return request<{ ad: AdDTO | null }>(`/api/listings/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(changes),
     });
   },
 
   togglePauseAd(id: string) {
-    return request<{ id: string; status: string }>(`/api/ads/${encodeURIComponent(id)}/pause`, {
+    return request<{ id: string; status: string }>(`/api/listings/${encodeURIComponent(id)}/pause`, {
       method: 'POST',
     });
   },
@@ -311,23 +384,28 @@ export const api = {
     return request<{
       campaign: CampaignDTO;
       paymentInstructions: { amountPen: number; reference: string; webhookEndpoint: string };
-    }>('/api/campaigns', {
+    }>('/api/promotions', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
   },
 
   myCampaigns() {
-    return request<{ items: CampaignDTO[] }>('/api/campaigns/mine');
+    return request<{ items: CampaignDTO[] }>('/api/promotions/mine');
   },
 
-  async adminAccounts(query: string, page: number) {
+  async adminAccounts(query: string, page: number, status?: '' | 'active' | 'suspended') {
     const params = new URLSearchParams({ q: query, page: String(page), limit: '20' });
+    if (status) params.set('status', status);
     const result = await request<{ items: AdminAccount[]; total: number }>(`/api/admin/users?${params}`);
     if (!Array.isArray(result.data.items) || !Number.isInteger(result.data.total)) {
       throw new Error('El servicio de gestión de cuentas aún no está disponible.');
     }
     return result.data;
+  },
+
+  adminAccountActivity(id: string) {
+    return request<AdminUserActivity>(`/api/admin/users/${encodeURIComponent(id)}/activity`);
   },
 
   async adminAccountAction(id: string, action: AccountAction) {
@@ -339,11 +417,11 @@ export const api = {
   },
 
   getAnalytics(adId: string) {
-    return request<{ metrics: AdAnalyticsDTO }>(`/api/analytics/${encodeURIComponent(adId)}`);
+    return request<{ metrics: AdAnalyticsDTO }>(`/api/stats/${encodeURIComponent(adId)}`);
   },
 
   recordEvent(adId: string, eventType: 'impression' | 'click' | 'contact', district?: string) {
-    return request<{ recorded: boolean }>('/api/analytics/event', {
+    return request<{ recorded: boolean }>('/api/stats/event', {
       method: 'POST',
       body: JSON.stringify({ adId, eventType, district }),
     });

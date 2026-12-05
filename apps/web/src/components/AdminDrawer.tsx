@@ -104,8 +104,8 @@ function AdminPublications() {
           Tipo
           <select className="pg-field mt-1" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value as PublicationFilters['type'] })}>
             <option value="">Todos</option>
-            <option value="offer">Ofrezco</option>
-            <option value="need">Necesito</option>
+            <option value="offer">Ofertas</option>
+            <option value="need">Avisos</option>
           </select>
         </label>
         <label className="text-sm font-semibold text-ink">
@@ -147,7 +147,7 @@ function AdminPublications() {
               <li key={ad.id} className="pg-surface min-w-0 p-4">
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${ad.type === 'offer' ? 'bg-accent-soft text-accent-ink' : 'bg-success-soft text-success-ink'}`}>
-                    {ad.type === 'offer' ? 'Ofrezco' : 'Necesito'}
+                    {ad.type === 'offer' ? 'Oferta' : 'Aviso'}
                   </span>
                   {ad.isFeatured && <span className="text-xs font-bold text-accent-ink">Destacado</span>}
                 </div>

@@ -598,13 +598,33 @@ adsRoutes.get('/:id/history', requireAuth, async (c) => {
 export const mediaRoutes = new Hono<AppEnv>();
 
 mediaRoutes.get('/*', optionalAuth, async (c) => {
-  c.header('Cache-Control', 'private, no-store');
   let rawKey: string;
   try {
     rawKey = decodeURIComponent(new URL(c.req.url).pathname.slice('/api/media/'.length));
   } catch {
     return c.json({ error: 'Clave multimedia inválida' }, 400);
   }
+  const [, avatarUserId] = /^avatars\/([^/]+)\/[^/]+$/.exec(rawKey) ?? [];
+  if (avatarUserId) {
+    const validAvatar = await c.env.DB.prepare(
+      'SELECT 1 FROM users WHERE id = ? AND avatar_key = ?',
+    )
+      .bind(avatarUserId, rawKey)
+      .first();
+    if (!validAvatar) return c.json({ error: 'Imagen no encontrada' }, 404);
+    const avatarObj = await c.env.MEDIA_BUCKET.get(rawKey);
+    if (!avatarObj) return c.json({ error: 'Imagen no encontrada en R2' }, 404);
+    const etag = avatarObj.httpEtag;
+    if (c.req.header('If-None-Match') === etag) return c.body(null, 304);
+    const headers = new Headers();
+    avatarObj.writeHttpMetadata(headers);
+    headers.set('ETag', etag);
+    headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+    headers.set('X-Content-Type-Options', 'nosniff');
+    return new Response(avatarObj.body, { headers });
+  }
+
+  c.header('Cache-Control', 'private, no-store');
   const [, adId] = /^ads\/([^/]+)\/[^/]+$/.exec(rawKey) ?? [];
   if (!adId) return c.json({ error: 'Imagen no encontrada' }, 404);
   const user = c.get('user');

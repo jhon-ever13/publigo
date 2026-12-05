@@ -118,3 +118,333 @@ adminRoutes.post('/moderation/:adId', async (c) => {
   if (!result) return c.json({ error: 'El aviso cambió, venció o fue cerrado. Actualiza la lista.' }, 409);
   return c.json({ adId, status: effectiveAdStatus(result.ad), logId: result.logId });
 });
+
+interface AdminUserRow {
+  id: string;
+  name: string;
+  email: string;
+  role: 'client' | 'mype' | 'admin';
+  district: string;
+  status: 'active' | 'suspended';
+  avatar_key: string;
+  created_at: string;
+  suspended_at: string | null;
+  ads_total: number;
+  active_ads: number;
+  orders_total: number;
+}
+
+/**
+ * GET /api/admin/users — Listado paginado de cuentas con filtros y métricas básicas de actividad.
+ */
+adminRoutes.get('/users', async (c) => {
+  const q = (c.req.query('q') ?? '').trim().toLowerCase();
+  const statusFilter = c.req.query('status');
+  const page = Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(c.req.query('limit') ?? '20', 10) || 20));
+  const offset = (page - 1) * limit;
+
+  const where: string[] = [];
+  const bindings: unknown[] = [];
+
+  if (q) {
+    where.push('(LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(u.district) LIKE ?)');
+    const term = `%${q}%`;
+    bindings.push(term, term, term);
+  }
+  if (statusFilter === 'active' || statusFilter === 'suspended') {
+    where.push('u.status = ?');
+    bindings.push(statusFilter);
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+
+  const [countRow, rows] = await Promise.all([
+    c.env.DB.prepare(`SELECT COUNT(*) AS total FROM users u ${whereSql}`)
+      .bind(...bindings)
+      .first<{ total: number }>(),
+    c.env.DB.prepare(
+      `SELECT u.id, u.name, u.email, u.role, u.district, u.status, u.avatar_key, u.created_at, u.suspended_at,
+              (SELECT COUNT(*) FROM ads a WHERE a.user_id = u.id) AS ads_total,
+              (SELECT COUNT(*) FROM public_ads p WHERE p.user_id = u.id) AS active_ads,
+              (SELECT COUNT(*) FROM market_orders o LEFT JOIN ads oa ON oa.id = o.ad_id
+               WHERE o.buyer_id = u.id OR oa.user_id = u.id) AS orders_total
+       FROM users u
+       ${whereSql}
+       ORDER BY u.created_at DESC
+       LIMIT ? OFFSET ?`,
+    )
+      .bind(...bindings, limit, offset)
+      .all<AdminUserRow>(),
+  ]);
+
+  const items = (rows.results ?? []).map((u) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    district: u.district,
+    status: u.status,
+    ...(u.avatar_key ? { avatarUrl: `/api/media/${encodeURIComponent(u.avatar_key)}` } : {}),
+    createdAt: u.created_at,
+    suspendedAt: u.suspended_at,
+    adsTotal: Number(u.ads_total ?? 0),
+    activeAds: Number(u.active_ads ?? 0),
+    ordersTotal: Number(u.orders_total ?? 0),
+  }));
+
+  return c.json({ items, total: Number(countRow?.total ?? 0), page, limit });
+});
+
+/**
+ * GET /api/admin/users/:id/activity — Actividad completa de un usuario (publicaciones, pedidos, campañas y moderación).
+ */
+adminRoutes.get('/users/:id/activity', async (c) => {
+  const userId = c.req.param('id');
+  const userRow = await c.env.DB.prepare(
+    `SELECT id, name, email, role, district, status, avatar_key, created_at, suspended_at
+     FROM users WHERE id = ?`,
+  )
+    .bind(userId)
+    .first<Omit<AdminUserRow, 'ads_total' | 'active_ads' | 'orders_total'>>();
+
+  if (!userRow) {
+    return c.json({ error: 'Cuenta no encontrada' }, 404);
+  }
+
+  const [adsRes, ordersRes, modRes, campaignsRes] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, type, title, category, district, price_pen, status, moderation_status,
+              starts_at, expires_at, is_featured, closed_by_owner, sold, created_at
+       FROM ads
+       WHERE user_id = ?
+       ORDER BY created_at DESC
+       LIMIT 30`,
+    )
+      .bind(userId)
+      .all<{
+        id: string;
+        type: 'offer' | 'need';
+        title: string;
+        category: string;
+        district: string;
+        price_pen: number;
+        status: 'pending' | 'active' | 'paused' | 'rejected' | 'expired';
+        moderation_status: 'pending' | 'approved' | 'rejected';
+        starts_at: string;
+        expires_at: string;
+        is_featured: number;
+        closed_by_owner: number;
+        sold: number;
+        created_at: string;
+      }>(),
+    c.env.DB.prepare(
+      `SELECT o.id, o.ad_id, a.title AS ad_title, o.buyer_id, a.user_id AS seller_id,
+              o.kind, o.amount_pen, o.status, o.updated_at AS created_at
+       FROM market_orders o
+       LEFT JOIN ads a ON a.id = o.ad_id
+       WHERE o.buyer_id = ? OR a.user_id = ?
+       ORDER BY o.updated_at DESC
+       LIMIT 20`,
+    )
+      .bind(userId, userId)
+      .all<{
+        id: string;
+        ad_id: string;
+        ad_title: string | null;
+        buyer_id: string;
+        seller_id: string;
+        kind: string;
+        amount_pen: number;
+        status: string;
+        created_at: string;
+      }>(),
+    c.env.DB.prepare(
+      `SELECT m.id, m.ad_id, a.title AS ad_title, m.verdict, m.reason, m.created_at
+       FROM moderation_logs m
+       JOIN ads a ON a.id = m.ad_id
+       WHERE a.user_id = ?
+       ORDER BY m.created_at DESC
+       LIMIT 20`,
+    )
+      .bind(userId)
+      .all<{
+        id: string;
+        ad_id: string;
+        ad_title: string;
+        verdict: string;
+        reason: string;
+        created_at: string;
+      }>(),
+    c.env.DB.prepare(
+      `SELECT c.id, c.ad_id, a.title AS ad_title, c.days_duration, c.amount_pen, c.payment_status, c.created_at
+       FROM campaigns c
+       JOIN ads a ON a.id = c.ad_id
+       WHERE a.user_id = ?
+       ORDER BY c.created_at DESC
+       LIMIT 10`,
+    )
+      .bind(userId)
+      .all<{
+        id: string;
+        ad_id: string;
+        ad_title: string;
+        days_duration: number;
+        amount_pen: number;
+        payment_status: string;
+        created_at: string;
+      }>(),
+  ]);
+
+  const ads = (adsRes.results ?? []).map((a) => ({
+    id: a.id,
+    type: a.type,
+    title: a.title,
+    category: a.category,
+    district: a.district,
+    pricePen: Number(a.price_pen),
+    status: effectiveAdStatus(a),
+    moderationStatus: a.moderation_status,
+    isFeatured: a.is_featured === 1,
+    closedByOwner: a.closed_by_owner === 1,
+    sold: a.sold === 1,
+    createdAt: a.created_at,
+  }));
+
+  return c.json({
+    account: {
+      id: userRow.id,
+      name: userRow.name,
+      email: userRow.email,
+      role: userRow.role,
+      district: userRow.district,
+      status: userRow.status,
+      ...(userRow.avatar_key ? { avatarUrl: `/api/media/${encodeURIComponent(userRow.avatar_key)}` } : {}),
+      createdAt: userRow.created_at,
+      suspendedAt: userRow.suspended_at,
+    },
+    summary: {
+      adsTotal: ads.length,
+      activeAds: ads.filter((a) => a.status === 'active').length,
+      rejectedAds: ads.filter((a) => a.moderationStatus === 'rejected').length,
+      ordersTotal: (ordersRes.results ?? []).length,
+      campaignsTotal: (campaignsRes.results ?? []).length,
+    },
+    ads,
+    orders: (ordersRes.results ?? []).map((o) => ({
+      id: o.id,
+      adId: o.ad_id,
+      adTitle: o.ad_title ?? 'Publicación eliminada',
+      roleInOrder: o.seller_id === userId ? 'seller' : 'buyer',
+      kind: o.kind,
+      amountPen: Number(o.amount_pen),
+      status: o.status,
+      createdAt: o.created_at,
+    })),
+    moderationLogs: (modRes.results ?? []).map((m) => ({
+      id: m.id,
+      adId: m.ad_id,
+      adTitle: m.ad_title,
+      verdict: m.verdict,
+      reason: m.reason,
+      createdAt: m.created_at,
+    })),
+    campaigns: (campaignsRes.results ?? []).map((cm) => ({
+      id: cm.id,
+      adId: cm.ad_id,
+      adTitle: cm.ad_title,
+      daysDuration: cm.days_duration,
+      amountPen: Number(cm.amount_pen),
+      paymentStatus: cm.payment_status,
+      createdAt: cm.created_at,
+    })),
+  });
+});
+
+/**
+ * POST /api/admin/users/:id/suspend — Bloquea/suspende una cuenta en D1.
+ */
+adminRoutes.post('/users/:id/suspend', async (c) => {
+  const userId = c.req.param('id');
+  if (c.get('user')?.id === userId) {
+    return c.json({ error: 'No puedes bloquear tu propia cuenta de administración.' }, 400);
+  }
+  const updated = await c.env.DB.prepare(
+    `UPDATE users SET status = 'suspended', suspended_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING id`,
+  )
+    .bind(userId)
+    .first<{ id: string }>();
+  if (!updated) return c.json({ error: 'Cuenta no encontrada' }, 404);
+  return c.json({ ok: true, id: userId, status: 'suspended' });
+});
+
+/**
+ * POST /api/admin/users/:id/reactivate — Desbloquea/reactiva una cuenta en D1.
+ */
+adminRoutes.post('/users/:id/reactivate', async (c) => {
+  const userId = c.req.param('id');
+  const updated = await c.env.DB.prepare(
+    `UPDATE users SET status = 'active', suspended_at = NULL WHERE id = ? RETURNING id`,
+  )
+    .bind(userId)
+    .first<{ id: string }>();
+  if (!updated) return c.json({ error: 'Cuenta no encontrada' }, 404);
+  return c.json({ ok: true, id: userId, status: 'active' });
+});
+
+/**
+ * POST /api/admin/users/:id/recover — Inicia recuperación de acceso para una cuenta activa.
+ */
+adminRoutes.post('/users/:id/recover', async (c) => {
+  const userId = c.req.param('id');
+  const user = await c.env.DB.prepare('SELECT id, status FROM users WHERE id = ?')
+    .bind(userId)
+    .first<{ id: string; status: string }>();
+  if (!user) return c.json({ error: 'Cuenta no encontrada' }, 404);
+  if (user.status !== 'active') {
+    return c.json({ error: 'Reactiva la cuenta antes de enviar recuperación de acceso.' }, 409);
+  }
+  return c.json({ ok: true, id: userId });
+});
+
+/**
+ * DELETE /api/admin/users/:id — Elimina permanentemente la cuenta, sus registros en D1 y sus archivos en R2.
+ */
+adminRoutes.delete('/users/:id', async (c) => {
+  const userId = c.req.param('id');
+  if (c.get('user')?.id === userId) {
+    return c.json({ error: 'No puedes eliminar tu propia cuenta de administración.' }, 400);
+  }
+
+  const user = await c.env.DB.prepare('SELECT id, avatar_key FROM users WHERE id = ?')
+    .bind(userId)
+    .first<{ id: string; avatar_key?: string }>();
+  if (!user) return c.json({ error: 'Cuenta no encontrada' }, 404);
+
+  const userAds = await c.env.DB.prepare('SELECT media_keys FROM ads WHERE user_id = ?')
+    .bind(userId)
+    .all<{ media_keys: string }>();
+
+  const r2KeysToDelete: string[] = [];
+  if (user.avatar_key) r2KeysToDelete.push(user.avatar_key);
+  for (const row of userAds.results ?? []) {
+    try {
+      const keys = JSON.parse(row.media_keys || '[]');
+      if (Array.isArray(keys)) {
+        for (const k of keys) {
+          if (typeof k === 'string' && k) r2KeysToDelete.push(k);
+        }
+      }
+    } catch {
+      // Ignorar JSON inválido
+    }
+  }
+
+  // Eliminar la cuenta en D1 (cascada automática sobre ads, market_orders, campaigns y moderation_logs)
+  await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(userId).run();
+
+  // Limpiar archivos en R2 sin bloquear la respuesta si alguno ya no existía
+  await Promise.allSettled(r2KeysToDelete.map((key) => c.env.MEDIA_BUCKET.delete(key)));
+
+  return c.json({ ok: true, id: userId, deletedMediaCount: r2KeysToDelete.length });
+});

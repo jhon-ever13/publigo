@@ -69,6 +69,15 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   if (!user) {
     return c.json({ error: 'Sesión inválida o expirada' }, 401);
   }
+  const account = await c.env.DB.prepare('SELECT status FROM users WHERE id = ?')
+    .bind(user.id)
+    .first<{ status?: string }>();
+  if (!account) {
+    return c.json({ error: 'Tu cuenta ya no existe' }, 401);
+  }
+  if (account.status === 'suspended') {
+    return c.json({ error: 'Tu cuenta está bloqueada por administración' }, 403);
+  }
   c.set('user', user);
   await next();
 });

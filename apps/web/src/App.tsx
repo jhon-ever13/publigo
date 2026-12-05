@@ -559,6 +559,10 @@ export function App() {
           onLogout={clearSession}
           onRetryAds={() => void loadMine()}
           onSaveProfile={saveProfile}
+          onAvatarUpdated={(updatedUser, message) => {
+            setUser(updatedUser);
+            setToast(message);
+          }}
         />
       ) : tab === 'mine' && user ? (
         <MyPublications

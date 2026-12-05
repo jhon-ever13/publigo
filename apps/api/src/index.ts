@@ -75,15 +75,18 @@ app.get('/api/health', (c) => {
   });
 });
 
-// Montar módulos de dominio
+// Montar módulos de dominio (incluye alias neutrales anti-AdBlock para navegadores con bloqueadores)
 app.route('/api/auth', authRoutes);
 app.route('/api/ads', adsRoutes);
+app.route('/api/listings', adsRoutes);
 app.route('/api/media', mediaRoutes);
 app.route('/api/search', searchRoutes);
 app.route('/api/ai', aiRoutes);
 app.route('/api', chatRoutes);
 app.route('/api/campaigns', campaignsRoutes);
+app.route('/api/promotions', campaignsRoutes);
 app.route('/api/analytics', analyticsRoutes);
+app.route('/api/stats', analyticsRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/orders', orderRoutes);
 
