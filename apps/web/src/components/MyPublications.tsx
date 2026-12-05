@@ -150,7 +150,7 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
       <header className="flex flex-wrap items-center justify-between gap-4 py-2">
         <div>
           <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Mis publicaciones</h2>
-          <p className="mt-1 text-sm text-muted">Administra las ofertas y solicitudes que publicaste.</p>
+          <p className="mt-1 text-sm text-muted">Administra las ofertas y avisos que publicaste.</p>
         </div>
         <button type="button" onClick={onPublish} className="pg-primary"><Plus aria-hidden="true" className="size-4" /> Publicar aviso</button>
       </header>
@@ -182,8 +182,8 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
                 {ad.mediaUrls[0] && <AdImage authenticated src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />}
                 <div className="min-w-0">
                   <p className="flex flex-wrap gap-2 text-xs font-bold text-muted">
-                    <span className={ad.type === 'offer' ? 'text-accent-ink' : 'text-success-ink'}>{ad.type === 'offer' ? 'Oferta' : 'Solicitud'}</span>
-                    <span className={`rounded-full px-2 ${statusTones[ad.status]}`}>{ad.sold ? 'Vendido' : ad.closedByOwner ? (ad.type === 'need' ? 'Solicitud resuelta' : 'Oferta cerrada') : statusLabels[ad.status]}</span>
+                    <span className={ad.type === 'offer' ? 'text-accent-ink' : 'text-success-ink'}>{ad.type === 'offer' ? 'Oferta' : 'Aviso'}</span>
+                    <span className={`rounded-full px-2 ${statusTones[ad.status]}`}>{ad.sold ? 'Vendido' : ad.closedByOwner ? (ad.type === 'need' ? 'Aviso cerrado' : 'Oferta cerrada') : statusLabels[ad.status]}</span>
                   </p>
                   <h3 className="mt-1 wrap-anywhere text-lg font-extrabold text-ink">{ad.title}</h3>
                   <p className="mt-1 text-sm text-muted">{ad.district}{ad.pricePen > 0 && ' · S/ ' + ad.pricePen.toFixed(2)}</p>

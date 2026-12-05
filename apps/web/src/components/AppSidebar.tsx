@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bookmark, Layers3, LogIn, Moon, Package, Plus, Search, Shield, X } from 'lucide-react';
+import { Bookmark, Layers3, LogIn, Megaphone, Moon, Package, Plus, Shield, X } from 'lucide-react';
 import type { AdType, UserDTO } from '@anunciaedge/shared';
 
 const catalogViews = [
   { id: '', label: 'Todos', icon: Layers3 },
   { id: 'offer', label: 'Ofertas', icon: Package },
-  { id: 'need', label: 'Solicitudes', icon: Search },
+  { id: 'need', label: 'Avisos', icon: Megaphone },
 ] as const;
 
 export type AppSection = 'explore' | 'account' | 'mine' | 'boost' | 'saved' | 'orders';

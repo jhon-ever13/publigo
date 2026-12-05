@@ -54,7 +54,7 @@ export function AdvertiserProfile({ author, onClose, onOpenAd }: {
                   {ad.mediaUrls[0] && <img src={mediaUrl(ad.mediaUrls[0])} alt="" loading="lazy" className="size-12 shrink-0 rounded-md object-cover" />}
                   <span className="min-w-0">
                     <span className="block wrap-anywhere text-sm font-bold text-ink">{ad.title}</span>
-                    <span className="block text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Solicitud'} · {ad.district}{ad.pricePen > 0 && ' · S/ ' + ad.pricePen.toFixed(2)}</span>
+                    <span className="block text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Aviso'} · {ad.district}{ad.pricePen > 0 && ' · S/ ' + ad.pricePen.toFixed(2)}</span>
                   </span>
                 </button>
               </li>

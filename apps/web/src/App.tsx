@@ -475,7 +475,7 @@ export function App() {
                           <button key={a.id} type="button" onClick={() => void openAlert(a.matchedAdId)} className="block w-full rounded-xl bg-canvas p-2.5 text-left text-xs hover:bg-match-soft focus-visible:outline-2 focus-visible:outline-violet-700">
                             <p className="font-semibold text-ink">{a.matchedTitle}</p>
                             <p className="text-[11px] text-quiet">
-                              {a.matchedType === 'offer' ? 'Oferta' : 'Solicitud'} · {a.district} · S/ {a.pricePen.toFixed(2)} ·{' '}
+                              {a.matchedType === 'offer' ? 'Oferta' : 'Aviso'} · {a.district} · S/ {a.pricePen.toFixed(2)} ·{' '}
                               <span className="font-bold text-match-ink">
                                 {Math.round(a.score * 100)}% de coincidencia
                               </span>
@@ -638,7 +638,7 @@ export function App() {
                           : 'bg-success-soft text-success-ink'
                       }`}
                     >
-                      {ad.type === 'offer' ? 'Oferta' : 'Solicitud'}
+                      {ad.type === 'offer' ? 'Oferta' : 'Aviso'}
                     </span>
 
                     {ad.similarityScore !== undefined && (
@@ -655,7 +655,10 @@ export function App() {
                   <p className="mt-1 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-muted">{publicAdContact(ad.description).description}</p>
                   <p className="mb-4 mt-3 flex items-center gap-1.5 text-xs text-muted">
                     <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-quiet" />
-                    <span>{ad.district} · {ad.category}</span>
+                    <span>
+                      {ad.district} · {ad.category}
+                      {ad.locationReference ? ` · ${ad.locationReference}` : ''}
+                    </span>
                   </p>
                   <div className="mt-auto border-t border-line pt-3">
                     <p className="text-sm font-semibold text-accent-ink">{remainingTime(ad.expiresAt, now)}</p>

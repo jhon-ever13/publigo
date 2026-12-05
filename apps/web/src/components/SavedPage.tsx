@@ -66,7 +66,7 @@ export function SavedPage({ adIds, searches, checks, checking, onRefreshChecks, 
               {ad.mediaUrls[0] && <img src={mediaUrl(ad.mediaUrls[0])} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg object-cover" />}
               <div className="min-w-0">
                 <button type="button" onClick={() => onOpenAd(ad)} className="block wrap-anywhere text-left text-sm font-semibold text-ink hover:underline">{ad.title}</button>
-                <p className="mt-1 text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Solicitud'} · {ad.district}</p>
+                <p className="mt-1 text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Aviso'} · {ad.district}</p>
                 {ad.pricePen > 0 && <p className="mt-1 text-sm font-bold text-ink">S/ {ad.pricePen.toFixed(2)}</p>}
               </div>
             </div> : <p className="text-sm text-muted">Aviso no disponible. Puedes actualizar para comprobarlo.</p>}
@@ -85,7 +85,7 @@ export function SavedPage({ adIds, searches, checks, checking, onRefreshChecks, 
         {searches.map(({ id, criteria }) => {
           const check = checks.get(id);
           const { filters } = criteria;
-          const title = criteria.query || (criteria.type === 'offer' ? 'Ofertas' : criteria.type === 'need' ? 'Solicitudes' : 'Todos los avisos');
+          const title = criteria.query || (criteria.type === 'offer' ? 'Ofertas' : criteria.type === 'need' ? 'Avisos' : 'Todos los avisos');
           return (
             <div key={id} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div>

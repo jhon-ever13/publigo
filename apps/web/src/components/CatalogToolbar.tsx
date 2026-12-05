@@ -10,7 +10,7 @@ const searchExamples = {
   offer: 'Ej. clases de inglés, delivery…',
   need: 'Ej. busco cuarto, necesito un técnico…',
 };
-const viewTitles = { '': 'Avisos en Ayacucho', offer: 'Ofertas en Ayacucho', need: 'Solicitudes en Ayacucho' };
+const viewTitles = { '': 'Explorar en Ayacucho', offer: 'Ofertas en Ayacucho', need: 'Avisos en Ayacucho' };
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink';
 const fieldClass = 'pg-field mt-1.5 block';
 

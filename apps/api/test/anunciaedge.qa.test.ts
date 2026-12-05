@@ -691,4 +691,117 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
 
     expect(lastStatus).toBe(429);
   });
+
+  it('CP-09 (Ubicación Google Maps): Guarda referencia y coordenadas desde Google Maps y rechaza URLs no oficiales', async () => {
+    const reg = await registerUser({
+      name: 'Organizador Ayacucho',
+      email: 'cp09-maps@ayacucho.pe',
+      role: 'mype',
+      district: 'Huamanga',
+    });
+    const { token } = (await reg.json()) as { token: string };
+
+    // URL externa no permitida debe devolver 400
+    const badRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'need',
+        title: 'Se busca personal para feria local en Huamanga',
+        description: 'Convocatoria abierta para apoyo en stand durante el fin de semana.',
+        category: 'Empleos y convocatorias',
+        district: 'Huamanga',
+        pricePen: 0,
+        mapsUrl: 'https://sitio-falso.example.com/mapa',
+      }),
+    });
+    expect(badRes.status).toBe(400);
+
+    // URL oficial de Google Maps con @lat,lng guarda referencia y extrae coordenadas en D1
+    const okRes = await SELF.fetch('https://api.anunciaedge.local/api/ads', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'need',
+        title: 'Convocatoria de ayudante de cocina en Huamanga',
+        description: 'Turno mañana cerca al Mercado Central, pago diario puntual.',
+        category: 'Empleos y convocatorias',
+        district: 'Huamanga',
+        pricePen: 45,
+        locationReference: 'Frente a la puerta principal del Mercado Central',
+        mapsUrl: 'https://www.google.com/maps/@-13.163141,-74.223564,17z',
+      }),
+    });
+    expect(okRes.status).toBe(201);
+    const { ad } = (await okRes.json()) as {
+      ad: {
+        locationReference?: string;
+        locationLat?: number;
+        locationLng?: number;
+        mapsUrl?: string;
+      };
+    };
+    expect(ad.locationReference).toBe('Frente a la puerta principal del Mercado Central');
+    expect(ad.locationLat).toBeCloseTo(-13.163141, 4);
+    expect(ad.locationLng).toBeCloseTo(-74.223564, 4);
+    expect(ad.mapsUrl).toContain('google.com/maps');
+  });
+
+  it('CP-10 (Workers AI Draft): POST /api/ai/draft genera borrador estructurado y aplica Rate Limiting (429)', async () => {
+    const reg = await registerUser({
+      name: 'Creador IA',
+      email: 'cp10-draft@ayacucho.pe',
+      role: 'mype',
+      district: 'Huamanga',
+    });
+    const { token } = (await reg.json()) as { token: string };
+
+    const res = await SELF.fetch('https://api.anunciaedge.local/api/ai/draft', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'CF-Connecting-IP': '190.236.10.88',
+      },
+      body: JSON.stringify({
+        prompt: 'Se busca mozo urgente en San Juan Bautista pago S/ 50 diarios referencia plaza principal por 7 días',
+      }),
+    });
+    expect(res.status).toBe(200);
+    const draft = (await res.json()) as {
+      type: string;
+      title: string;
+      description: string;
+      category: string;
+      district: string;
+      pricePen: number;
+      durationDays: number;
+      locationReference: string;
+    };
+    expect(draft.type).toBe('need');
+    expect(draft.category).toBe('Empleos y convocatorias');
+    expect(draft.district).toBe('San Juan Bautista');
+    expect(draft.pricePen).toBe(50);
+    expect(draft.durationDays).toBe(7);
+    expect(draft.locationReference.toLowerCase()).toContain('plaza');
+    expect(draft.title.length).toBeGreaterThanOrEqual(5);
+    expect(draft.description.length).toBeGreaterThanOrEqual(15);
+
+    // 5 solicitudes más deben disparar 429 en la 6ta total
+    let lastStatus = 200;
+    for (let i = 0; i < 5; i++) {
+      const r = await SELF.fetch('https://api.anunciaedge.local/api/ai/draft', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'CF-Connecting-IP': '190.236.10.88',
+        },
+        body: JSON.stringify({ prompt: 'Feria artesanal en Huamanga este fin de semana' }),
+      });
+      await r.text();
+      lastStatus = r.status;
+    }
+    expect(lastStatus).toBe(429);
+  });
 });

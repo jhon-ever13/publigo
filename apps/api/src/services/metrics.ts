@@ -9,7 +9,7 @@ export interface AdMetricEvent {
 }
 
 export interface PlatformMetricEvent {
-  eventType: 'rate_limited' | 'ai_enhance' | 'ai_moderation' | 'semantic_search';
+  eventType: 'rate_limited' | 'ai_enhance' | 'ai_draft' | 'ai_moderation' | 'semantic_search';
   route: string;
   district?: string;
   value?: number;

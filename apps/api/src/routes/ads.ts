@@ -5,6 +5,7 @@ import {
   MAX_AD_IMAGES,
   MAX_IMAGE_BYTES,
   createAdSchema,
+  extractCoordsFromMapsUrl,
   renewAdSchema,
   listAdsQuerySchema,
   updateAdSchema,
@@ -36,6 +37,10 @@ export interface AdRow {
   is_featured: number;
   closed_by_owner?: number;
   sold?: number;
+  location_reference?: string;
+  location_lat?: number | null;
+  location_lng?: number | null;
+  maps_url?: string;
   media_keys: string;
   created_at: string;
   updated_at?: string;
@@ -70,6 +75,10 @@ export function mapAdRowToDTO(row: AdRow, similarityScore?: number): AdDTO {
     isFeatured: row.is_featured === 1,
     closedByOwner: row.closed_by_owner === 1,
     sold: row.sold === 1,
+    ...(row.location_reference ? { locationReference: row.location_reference } : {}),
+    ...(row.location_lat !== undefined && row.location_lat !== null ? { locationLat: Number(row.location_lat) } : {}),
+    ...(row.location_lng !== undefined && row.location_lng !== null ? { locationLng: Number(row.location_lng) } : {}),
+    ...(row.maps_url ? { mapsUrl: row.maps_url } : {}),
     mediaKeys,
     mediaUrls: mediaKeys.map((k) => `/api/media/${encodeURIComponent(k)}?v=2`),
     createdAt: row.created_at,
@@ -321,6 +330,10 @@ adsRoutes.post('/', requireAuth, async (c) => {
       startsAt: formData.get('startsAt') ?? undefined,
       expiresAt: formData.get('expiresAt') ?? undefined,
       durationDays: formData.get('durationDays') ?? undefined,
+      locationReference: formData.get('locationReference') ?? undefined,
+      locationLat: formData.get('locationLat') ?? undefined,
+      locationLng: formData.get('locationLng') ?? undefined,
+      mapsUrl: formData.get('mapsUrl') ?? undefined,
       turnstileToken: formData.get('turnstileToken') ?? undefined,
     };
 
@@ -400,10 +413,20 @@ adsRoutes.post('/', requireAuth, async (c) => {
     mediaKeys.push(key);
   }
 
+  const extractedCoords =
+    parsed.data.locationLat === undefined && parsed.data.mapsUrl
+      ? extractCoordsFromMapsUrl(parsed.data.mapsUrl)
+      : null;
+  const locationReference = parsed.data.locationReference ?? '';
+  const locationLat = parsed.data.locationLat ?? extractedCoords?.lat ?? null;
+  const locationLng = parsed.data.locationLng ?? extractedCoords?.lng ?? null;
+  const mapsUrl = parsed.data.mapsUrl ?? '';
+
   await c.env.DB.prepare(
     `INSERT INTO ads (id, user_id, type, title, description, category, district, price_pen, status, is_featured,
-                      media_keys, starts_at, expires_at, moderation_status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, 'pending')`,
+                      media_keys, starts_at, expires_at, moderation_status,
+                      location_reference, location_lat, location_lng, maps_url)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
   )
     .bind(
       adId,
@@ -417,6 +440,10 @@ adsRoutes.post('/', requireAuth, async (c) => {
       JSON.stringify(mediaKeys),
       window.startsAt,
       window.expiresAt,
+      locationReference,
+      locationLat,
+      locationLng,
+      mapsUrl,
     )
     .run();
 
@@ -482,8 +509,21 @@ async function changeAd(c: Context<AppEnv>, id: string, toggle = false) {
   const category = data.category ?? row.category;
   const district = data.district ?? row.district;
   const price = data.pricePen ?? row.price_pen;
+  const locationReference = data.locationReference !== undefined ? data.locationReference : (row.location_reference ?? '');
+  const mapsUrl = data.mapsUrl !== undefined ? data.mapsUrl : (row.maps_url ?? '');
+  const extractedCoords =
+    data.locationLat === undefined && data.mapsUrl ? extractCoordsFromMapsUrl(data.mapsUrl) : null;
+  const locationLat =
+    data.locationLat !== undefined
+      ? data.locationLat
+      : extractedCoords?.lat ?? (row.location_lat ?? null);
+  const locationLng =
+    data.locationLng !== undefined
+      ? data.locationLng
+      : extractedCoords?.lng ?? (row.location_lng ?? null);
   const edited = title !== row.title || description !== row.description || category !== row.category ||
-    district !== row.district || price !== row.price_pen;
+    district !== row.district || price !== row.price_pen ||
+    locationReference !== (row.location_reference ?? '') || mapsUrl !== (row.maps_url ?? '');
   if (data.status && row.moderation_status === 'rejected') {
     return c.json({ error: 'Edita el aviso rechazado para solicitar una nueva revisión.' }, 409);
   }
@@ -497,11 +537,14 @@ async function changeAd(c: Context<AppEnv>, id: string, toggle = false) {
 
   const updated = await c.env.DB.prepare(
     `UPDATE ads SET title=?, description=?, category=?, district=?, price_pen=?, status=?, moderation_status=?,
+                    location_reference=?, location_lat=?, location_lng=?, maps_url=?,
                     revision=revision+?, updated_at=CURRENT_TIMESTAMP
      WHERE id=? AND revision=? AND status=? AND moderation_status=? AND expires_at=?
        AND closed_by_owner=0 AND status != 'expired' AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
      RETURNING *`,
-  ).bind(title, description, category, district, price, status, moderation, Number(edited),
+  ).bind(title, description, category, district, price, status, moderation,
+    locationReference, locationLat, locationLng, mapsUrl,
+    Number(edited),
     id, row.revision, row.status, row.moderation_status, row.expires_at).first<AdRow>();
   if (!updated) return c.json({ error: 'El aviso cambió o venció. Actualiza tus publicaciones.' }, 409);
   if (edited) await enqueueReview(c.env, queueEventFromRow(updated));

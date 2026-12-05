@@ -1,6 +1,7 @@
 import type {
   AdAnalyticsDTO,
   AdCategory,
+  AdDraftDTO,
   AdDTO,
   AdMatchDTO,
   AdType,
@@ -230,7 +231,20 @@ export const api = {
 
   updateAd(
     id: string,
-    changes: Partial<Pick<AdDTO, 'title' | 'description' | 'category' | 'district' | 'pricePen'>> & {
+    changes: Partial<
+      Pick<
+        AdDTO,
+        | 'title'
+        | 'description'
+        | 'category'
+        | 'district'
+        | 'pricePen'
+        | 'locationReference'
+        | 'locationLat'
+        | 'locationLng'
+        | 'mapsUrl'
+      >
+    > & {
       status?: 'active' | 'paused';
     },
   ) {
@@ -267,6 +281,7 @@ export const api = {
     description: string;
     category?: AdCategory;
     district?: AyacuchoDistrict;
+    locationReference?: string;
     turnstileToken?: string;
   }) {
     return request<{
@@ -275,6 +290,18 @@ export const api = {
       suggestedTags: string[];
       engine: string;
     }>('/api/ai/enhance', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  draftAd(payload: {
+    prompt: string;
+    preferredType?: AdType;
+    district?: AyacuchoDistrict;
+    turnstileToken?: string;
+  }) {
+    return request<AdDraftDTO>('/api/ai/draft', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

@@ -1,9 +1,22 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ArrowLeft, Megaphone, MessageCircle, Package, Search, Sparkles, Upload, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ExternalLink,
+  MapPin,
+  Megaphone,
+  MessageCircle,
+  Package,
+  Sparkles,
+  Upload,
+  Wand2,
+  X,
+} from 'lucide-react';
 import {
   AD_CATEGORIES,
   AYACUCHO_DISTRICTS,
   MAX_AD_IMAGES,
+  buildGoogleMapsUrl,
+  isValidGoogleMapsUrl,
   type AdCategory,
   type AdType,
   type AyacuchoDistrict,
@@ -12,8 +25,15 @@ import { api } from '../lib/api.js';
 import { compressImageToWebP } from '../lib/imageCompress.js';
 import { TurnstileWidget } from './TurnstileWidget.js';
 import { PhoneField } from './PhoneField.js';
+import { LocationPicker, type LocationValue } from './LocationPicker.js';
 import { publicAdContact, withPublicWhatsApp } from '../lib/marketplace.js';
 import { formatPeruTime, fromPeruInput, serverNow } from '../lib/publicationTime.js';
+
+const AI_DRAFT_EXAMPLES = [
+  'Se busca ayudante de cocina en Huamanga turno mañana, pago S/ 45 diarios, referencia Mercado Central, por 7 días',
+  'Feria gastronómica ayacuchana este sábado en San Juan Bautista frente a la plaza principal, ingreso libre',
+  'Alquilo cuarto amoblado con wifi en Jesús Nazareno cerca a la UNSCH por S/ 380 mensuales',
+] as const;
 
 interface PublishModalProps {
   open: boolean;
@@ -43,6 +63,10 @@ export function PublishModal({
   const [end, setEnd] = useState('');
   const [endMode, setEndMode] = useState<'duration' | 'date'>('duration');
   const [days, setDays] = useState('30');
+  const [location, setLocation] = useState<LocationValue>({ locationReference: '', mapsUrl: '' });
+  const [aiPrompt, setAiPrompt] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState(false);
   const [previewPhotos, setPreviewPhotos] = useState<string[]>([]);
@@ -94,6 +118,45 @@ export function PublishModal({
     }
   }
 
+  async function handleGenerateDraftWithAI() {
+    if (aiPrompt.trim().length < 8) {
+      setError('Escribe en una frase qué deseas anunciar (mínimo 8 caracteres).');
+      return;
+    }
+    setError(null);
+    setDraftNotice(null);
+    setDrafting(true);
+    try {
+      const res = await api.draftAd({
+        prompt: aiPrompt.trim(),
+        district,
+        turnstileToken: turnstileToken || undefined,
+      });
+      const d = res.data;
+      setType(d.type);
+      setTitle(d.title);
+      setDescription(d.description);
+      setCategory(d.category);
+      setDistrict(d.district);
+      setPricePen(d.pricePen > 0 ? String(d.pricePen) : '');
+      setEndMode('duration');
+      setDays(String(d.durationDays));
+      setLocation((prev) => ({
+        ...prev,
+        locationReference: d.locationReference || prev.locationReference,
+      }));
+      setDraftNotice(
+        `Borrador generado con Cloudflare Workers AI (${d.type === 'offer' ? 'Oferta' : 'Aviso'} · ${d.category}). Ajusta el punto en Google Maps si lo necesitas.`,
+      );
+      setChoosingType(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo generar el borrador con IA.');
+    } finally {
+      setDrafting(false);
+      resetVerification();
+    }
+  }
+
   async function handleEnhanceWithAI() {
     if (title.trim().length < 3 || description.trim().length < 5) {
       setError('Escribe primero un título y borrador corto para que Workers AI lo mejore.');
@@ -108,6 +171,7 @@ export function PublishModal({
         description,
         category: category || undefined,
         district,
+        locationReference: location.locationReference.trim() || undefined,
         turnstileToken: turnstileToken || undefined,
       });
       setTitle(res.data.improvedTitle);
@@ -124,6 +188,10 @@ export function PublishModal({
     e.preventDefault();
     if (publicAdContact(description).description.length < 15 || title.trim().length < 5) {
       setError('Escribe un título de al menos 5 caracteres y una descripción de al menos 15.');
+      return;
+    }
+    if (location.mapsUrl.trim() && !isValidGoogleMapsUrl(location.mapsUrl)) {
+      setError('Ingresa un enlace válido de Google Maps (google.com/maps o maps.app.goo.gl).');
       return;
     }
     if (whatsAppPhone && !/^9[0-9]{8}$/.test(whatsAppPhone)) {
@@ -158,6 +226,16 @@ export function PublishModal({
       if (start) formData.append('startsAt', fromPeruInput(start));
       if (endMode === 'date') formData.append('expiresAt', fromPeruInput(end));
       else formData.append('durationDays', days);
+      if (location.locationReference.trim()) {
+        formData.append('locationReference', location.locationReference.trim());
+      }
+      if (location.locationLat !== undefined && location.locationLng !== undefined) {
+        formData.append('locationLat', String(location.locationLat));
+        formData.append('locationLng', String(location.locationLng));
+      }
+      if (location.mapsUrl.trim()) {
+        formData.append('mapsUrl', location.mapsUrl.trim());
+      }
       if (turnstileToken) {
         formData.append('turnstileToken', turnstileToken);
       }
@@ -174,6 +252,9 @@ export function PublishModal({
       setEnd('');
       setEndMode('duration');
       setDays('30');
+      setLocation({ locationReference: '', mapsUrl: '' });
+      setAiPrompt('');
+      setDraftNotice(null);
       setFiles([]);
       onPublished(res.data.message);
       closePublication();
@@ -185,6 +266,14 @@ export function PublishModal({
     }
   }
 
+  const previewMapsUrl = buildGoogleMapsUrl({
+    mapsUrl: location.mapsUrl,
+    locationLat: location.locationLat,
+    locationLng: location.locationLng,
+    locationReference: location.locationReference,
+    district,
+  });
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4">
       <div className="pg-surface max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-b-none p-5 shadow-2xl sm:rounded-b-3xl sm:p-6">
@@ -193,15 +282,21 @@ export function PublishModal({
             <Megaphone aria-hidden="true" className="size-11 shrink-0 rounded-xl bg-accent-soft p-2.5 text-accent-ink" />
             <div>
               <h2 className="text-xl font-extrabold tracking-tight text-ink">
-                {preview ? 'Vista previa' : choosingType ? 'Publicar aviso' : type === 'offer' ? 'Publicar una oferta' : 'Publicar una solicitud'}
+                {preview ? 'Vista previa' : choosingType ? 'Crear anuncio o aviso' : type === 'offer' ? 'Publicar oferta' : 'Publicar aviso'}
               </h2>
-              <p className="mt-1 text-sm text-muted">{preview ? 'Revisa el contenido y la vigencia del aviso.' : choosingType ? 'Elige qué quieres publicar.' : 'Indica dónde y hasta cuándo estará disponible tu aviso.'}</p>
+              <p className="mt-1 text-sm text-muted">
+                {preview
+                  ? 'Revisa el contenido, la ubicación en Google Maps y la vigencia.'
+                  : choosingType
+                    ? 'Genera tu borrador con Cloudflare Workers AI o elige el tipo manualmente.'
+                    : 'Indica qué anuncias, el punto de referencia y hasta cuándo estará vigente.'}
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={closePublication}
-            disabled={submitting || enhancing || preparingPhotos}
+            disabled={submitting || enhancing || drafting || preparingPhotos}
             aria-label="Cerrar publicación"
             className="pg-close"
           >
@@ -210,34 +305,80 @@ export function PublishModal({
         </div>
 
         {choosingType ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => { setType('offer'); setChoosingType(false); }}
-              className="rounded-2xl border border-accent-line bg-accent-soft p-4 text-left text-accent-ink hover:bg-accent-soft"
-            >
-              <Package aria-hidden="true" className="mb-2 size-5" />
-              <span className="block text-base font-extrabold">Quiero anunciar</span>
-              <span className="mt-1 block text-sm">Difunde un evento, empleo, servicio o comunicado.</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => { setType('need'); setChoosingType(false); }}
-              className="rounded-2xl border border-success-line bg-success-soft p-4 text-left text-success-ink hover:bg-success-soft"
-            >
-              <Search aria-hidden="true" className="mb-2 size-5" />
-              <span className="block text-base font-extrabold">Quiero solicitar</span>
-              <span className="mt-1 block text-sm">Publica una necesidad y recibe propuestas.</span>
-            </button>
+          <div className="space-y-4">
+            <section className="rounded-2xl border border-match-line bg-match-soft/70 p-4">
+              <div className="mb-2 flex items-center gap-2 text-sm font-extrabold text-match-ink">
+                <Wand2 aria-hidden="true" className="size-4" />
+                Crear anuncio con IA de Cloudflare
+              </div>
+              <p className="mb-2.5 text-xs text-muted">
+                Describe tu anuncio en una frase y Workers AI completará el título, descripción, categoría, distrito, vigencia y referencia.
+              </p>
+              <textarea
+                rows={3}
+                maxLength={600}
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder="Ej. Se busca mozo urgente en Huamanga turno tarde, pago S/ 50 diarios, referencia Plaza de Armas, por 5 días…"
+                className="pg-field bg-surface"
+              />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {AI_DRAFT_EXAMPLES.map((example, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setAiPrompt(example)}
+                    className="rounded-full border border-match-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-match-ink hover:bg-match-soft"
+                  >
+                    Ejemplo {idx + 1}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={drafting || aiPrompt.trim().length < 8}
+                onClick={() => void handleGenerateDraftWithAI()}
+                className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-strong px-4 text-sm font-bold text-on-strong transition hover:bg-strong/90 disabled:opacity-50"
+              >
+                <Sparkles aria-hidden="true" className="size-4" />
+                {drafting ? 'Generando borrador con Workers AI…' : 'Generar anuncio con IA'}
+              </button>
+            </section>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => { setType('offer'); setDraftNotice(null); setChoosingType(false); }}
+                className="rounded-2xl border border-accent-line bg-accent-soft p-4 text-left text-accent-ink hover:bg-accent-soft"
+              >
+                <Package aria-hidden="true" className="mb-2 size-5" />
+                <span className="block text-base font-extrabold">Publicar Oferta</span>
+                <span className="mt-1 block text-sm">Ofrece un producto, servicio, alquiler o promoción local.</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setType('need'); setDraftNotice(null); setChoosingType(false); }}
+                className="rounded-2xl border border-success-line bg-success-soft p-4 text-left text-success-ink hover:bg-success-soft"
+              >
+                <Megaphone aria-hidden="true" className="mb-2 size-5" />
+                <span className="block text-base font-extrabold">Publicar Aviso</span>
+                <span className="mt-1 block text-sm">Publica una convocatoria, empleo, evento, urgencia o necesidad con punto en Maps.</span>
+              </button>
+            </div>
           </div>
         ) : (
         <form onSubmit={showPreview} hidden={preview} className="space-y-4">
           <button type="button" disabled={submitting || enhancing} onClick={() => { setChoosingType(true); setError(null); setTurnstileToken(''); }} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted hover:text-ink">
-            <ArrowLeft aria-hidden="true" className="size-4" /> Cambiar tipo de aviso
+            <ArrowLeft aria-hidden="true" className="size-4" /> Volver a opciones o asistente IA
           </button>
+          {draftNotice && (
+            <p className="rounded-xl border border-match-line bg-match-soft px-3 py-2 text-xs font-semibold text-match-ink">
+              {draftNotice}
+            </p>
+          )}
           <div>
             <div className="mb-1 flex items-center justify-between">
-              <label htmlFor="publish-title" className="text-xs font-semibold text-muted">{type === 'offer' ? '¿Qué ofreces?' : '¿Qué buscas?'}</label>
+              <label htmlFor="publish-title" className="text-xs font-semibold text-muted">{type === 'offer' ? 'Título de la oferta' : 'Título del aviso'}</label>
               <button
                 type="button"
                 onClick={handleEnhanceWithAI}
@@ -266,7 +407,7 @@ export function PublishModal({
           </div>
 
           <div>
-            <label htmlFor="publish-description" className="mb-1 block text-xs font-semibold text-muted">{type === 'offer' ? 'Detalles de la oferta' : 'Requisitos de la solicitud'}</label>
+            <label htmlFor="publish-description" className="mb-1 block text-xs font-semibold text-muted">{type === 'offer' ? 'Detalles de la oferta' : 'Detalles del aviso'}</label>
             <textarea
               id="publish-description"
               required
@@ -275,7 +416,7 @@ export function PublishModal({
               maxLength={2000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={type === 'offer' ? 'Indica características, disponibilidad y cómo se entrega.' : 'Indica qué necesitas, para cuándo y en qué zona.'}
+              placeholder={type === 'offer' ? 'Indica características, disponibilidad y cómo se entrega.' : 'Indica qué anuncias o necesitas, horarios, requisitos y zona.'}
               className="pg-field"
             />
           </div>
@@ -331,6 +472,13 @@ export function PublishModal({
               />
             </div>
           </div>
+
+          <LocationPicker
+            district={district}
+            value={location}
+            disabled={submitting || enhancing}
+            onChange={setLocation}
+          />
 
           <fieldset className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-2">
             <legend className="px-1 text-sm font-bold text-ink">Vigencia · hora de Perú</legend>
@@ -398,9 +546,27 @@ export function PublishModal({
                 {previewPhotos.slice(1).map((photo, index) => <img key={photo} src={photo} alt={`Foto ${index + 2} del aviso`} className="size-14 shrink-0 rounded-md object-cover" />)}
               </div>}
               <div className="space-y-2 p-4">
-                <p className="text-xs font-semibold text-muted">{type === 'offer' ? 'Oferta' : 'Solicitud'} · {category} · {district}</p>
+                <p className="text-xs font-semibold text-muted">{type === 'offer' ? 'Oferta' : 'Aviso'} · {category} · {district}</p>
                 <h3 className="wrap-anywhere text-xl font-bold text-ink">{title.trim()}</h3>
-                {Number(pricePen) > 0 && <p className="text-sm font-bold text-ink">{type === 'offer' ? 'Precio' : 'Presupuesto'} · S/ {Number(pricePen).toFixed(2)}</p>}
+                {Number(pricePen) > 0 && <p className="text-sm font-bold text-ink">{type === 'offer' ? 'Precio' : 'Monto / presupuesto'} · S/ {Number(pricePen).toFixed(2)}</p>}
+                {(location.locationReference.trim() || previewMapsUrl) && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-subtle px-3 py-2 text-xs text-ink">
+                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-accent-ink" />
+                    <span className="min-w-0 flex-1">
+                      {location.locationReference.trim() || `Punto fijado en ${district}`}
+                    </span>
+                    {previewMapsUrl && (
+                      <a
+                        href={previewMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-accent-ink underline"
+                      >
+                        Google Maps <ExternalLink aria-hidden="true" className="size-3" />
+                      </a>
+                    )}
+                  </div>
+                )}
                 <p className="text-sm text-muted">Inicio · {start ? formatPeruTime(fromPeruInput(start)) : 'Al registrar el aviso'}</p>
                 <p className="text-sm text-muted">{endMode === 'date' ? 'Fin · ' + formatPeruTime(fromPeruInput(end)) : 'Duración · ' + days + ' días'} (hora de Perú)</p>
                 {authorName && <p className="text-sm text-muted">{authorName}</p>}
@@ -411,7 +577,7 @@ export function PublishModal({
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => { setPreview(false); setPreviewPhotos([]); setError(null); }} disabled={submitting} className="min-h-11 rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:bg-subtle">Volver a editar</button>
               <button type="button" onClick={() => void publishAd()} disabled={submitting || !turnstileToken} className="pg-primary">
-                {submitting ? 'Publicando…' : type === 'offer' ? 'Publicar oferta' : 'Publicar solicitud'}
+                {submitting ? 'Publicando…' : type === 'offer' ? 'Publicar oferta' : 'Publicar aviso'}
               </button>
             </div>
           </div>

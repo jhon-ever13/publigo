@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, Flame, MapPin, MessageCircle, Sparkles, X } from 'lucide-react';
+import { BarChart3, ExternalLink, Flame, MapPin, MessageCircle, Sparkles, X } from 'lucide-react';
 import {
+  buildGoogleMapsEmbedUrl,
+  buildGoogleMapsUrl,
   type AdAnalyticsDTO,
   type AdDTO,
   type AdMatchDTO,
@@ -40,6 +42,7 @@ export function AdDetailModal({
   const [matches, setMatches] = useState<AdMatchDTO[]>([]);
   const [metrics, setMetrics] = useState<AdAnalyticsDTO | null>(null);
   const [metricsError, setMetricsError] = useState(false);
+  const [showEmbeddedMap, setShowEmbeddedMap] = useState(false);
 
   const isOwner = Boolean(ad && currentUser && ad.userId === currentUser.id);
 
@@ -96,7 +99,7 @@ export function AdDetailModal({
                     : 'bg-success-soft text-success-ink'
                 }`}
               >
-                {ad.type === 'offer' ? 'OFREZCO' : 'NECESITO'}
+                {ad.type === 'offer' ? 'OFERTA' : 'AVISO'}
               </span>
               {ad.isFeatured && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent-ink">
@@ -172,6 +175,63 @@ export function AdDetailModal({
           {publicAdContact(ad.description).description}
         </p>
 
+        {(() => {
+          const mapsHref = buildGoogleMapsUrl({
+            mapsUrl: ad.mapsUrl,
+            locationLat: ad.locationLat,
+            locationLng: ad.locationLng,
+            locationReference: ad.locationReference,
+            district: ad.district,
+          });
+          const hasCoords = typeof ad.locationLat === 'number' && typeof ad.locationLng === 'number';
+          if (!ad.locationReference && !mapsHref) return null;
+          return (
+            <section className="mb-4 rounded-2xl border border-line bg-canvas p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-start gap-2">
+                  <MapPin aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent-ink" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-ink">Punto de referencia</p>
+                    <p className="wrap-anywhere text-sm text-muted">
+                      {ad.locationReference || `${ad.district}, Ayacucho`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {hasCoords && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEmbeddedMap((v) => !v)}
+                      className="inline-flex min-h-9 items-center rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-subtle"
+                    >
+                      {showEmbeddedMap ? 'Ocultar mapa' : 'Ver mapa aquí'}
+                    </button>
+                  )}
+                  {mapsHref && (
+                    <a
+                      href={mapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-accent-soft px-3 text-xs font-bold text-accent-ink hover:opacity-90"
+                    >
+                      Abrir en Google Maps <ExternalLink aria-hidden="true" className="size-3.5" />
+                    </a>
+                  )}
+                </div>
+              </div>
+              {showEmbeddedMap && hasCoords && (
+                <iframe
+                  title={`Mapa de ${ad.title}`}
+                  src={buildGoogleMapsEmbedUrl(ad.locationLat!, ad.locationLng!)}
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  className="mt-3 h-52 w-full rounded-xl border border-line"
+                />
+              )}
+            </section>
+          );
+        })()}
+
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-canvas p-4">
           <div>
             {ad.pricePen > 0 && <><p className="text-xs text-quiet">
@@ -214,7 +274,7 @@ export function AdDetailModal({
           <div className="rounded-2xl border border-match-line bg-match-soft/50 p-4">
             <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-match-ink">
               <Sparkles className="h-4 w-4" />
-              {ad.type === 'offer' ? 'Solicitudes relacionadas' : 'Ofertas relacionadas'}
+              {ad.type === 'offer' ? 'Avisos relacionados' : 'Ofertas relacionadas'}
             </div>
             <div className="space-y-2">
               {related.map(({ match, candidate }) => (

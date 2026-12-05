@@ -32,6 +32,23 @@ export interface AdDTO {
   similarityScore?: number;
   closedByOwner?: boolean;
   sold?: boolean;
+  locationReference?: string;
+  locationLat?: number | null;
+  locationLng?: number | null;
+  mapsUrl?: string;
+}
+
+export interface AdDraftDTO {
+  type: AdType;
+  title: string;
+  description: string;
+  category: AdCategory;
+  district: AyacuchoDistrict;
+  pricePen: number;
+  durationDays: number;
+  locationReference: string;
+  suggestedTags: string[];
+  engine: 'workers_ai' | 'local_fallback';
 }
 
 export interface MarketOrder {

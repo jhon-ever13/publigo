@@ -92,3 +92,86 @@ export function calculateCtr(impressions: number, clicks: number): number {
   if (impressions <= 0 || clicks <= 0) return 0;
   return Number(((clicks / impressions) * 100).toFixed(2));
 }
+
+const GOOGLE_MAPS_HOSTS = new Set([
+  'maps.google.com',
+  'www.google.com',
+  'google.com',
+  'maps.app.goo.gl',
+  'goo.gl',
+]);
+
+/**
+ * Valida que una URL corresponda a un dominio oficial de Google Maps (previene XSS / phishing).
+ */
+export function isValidGoogleMapsUrl(raw: string): boolean {
+  const value = raw.trim();
+  if (!value) return true;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!GOOGLE_MAPS_HOSTS.has(host)) return false;
+    if ((host === 'www.google.com' || host === 'google.com') && !parsed.pathname.startsWith('/maps')) {
+      return false;
+    }
+    if (host === 'goo.gl' && !parsed.pathname.startsWith('/maps')) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extrae latitud y longitud de una URL estándar de Google Maps si contiene `@lat,lng` o `q=lat,lng`.
+ */
+export function extractCoordsFromMapsUrl(raw: string): { lat: number; lng: number } | null {
+  const value = raw.trim();
+  if (!value) return null;
+  const atMatch = /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(value);
+  const queryMatch = /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(value);
+  const match = atMatch ?? queryMatch;
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return null;
+  }
+  return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+}
+
+/**
+ * Construye una URL pública segura de Google Maps a partir de coordenadas, URL guardada o referencia + distrito.
+ */
+export function buildGoogleMapsUrl(input: {
+  mapsUrl?: string | null;
+  locationLat?: number | null;
+  locationLng?: number | null;
+  locationReference?: string | null;
+  district?: string | null;
+}): string | null {
+  const direct = input.mapsUrl?.trim();
+  if (direct && isValidGoogleMapsUrl(direct)) {
+    return direct;
+  }
+  if (
+    typeof input.locationLat === 'number' &&
+    typeof input.locationLng === 'number' &&
+    Number.isFinite(input.locationLat) &&
+    Number.isFinite(input.locationLng)
+  ) {
+    return `https://www.google.com/maps/search/?api=1&query=${input.locationLat},${input.locationLng}`;
+  }
+  const ref = input.locationReference?.trim();
+  if (ref) {
+    const query = [ref, input.district, 'Ayacucho, Perú'].filter(Boolean).join(', ');
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+  return null;
+}
+
+export function buildGoogleMapsEmbedUrl(lat: number, lng: number): string {
+  return `https://maps.google.com/maps?q=${lat},${lng}&z=16&output=embed`;
+}

@@ -3,6 +3,7 @@ import {
   AD_CATEGORIES,
   AD_TYPES,
   AYACUCHO_DISTRICTS,
+  isValidGoogleMapsUrl,
   normalizeDistrict,
 } from './constants.js';
 
@@ -47,6 +48,28 @@ export const renewAdSchema = z.object({
   durationDays: durationDaysSchema,
 });
 
+const optionalCoord = (min: number, max: number) =>
+  z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : v),
+    z.coerce.number().min(min).max(max).optional(),
+  );
+
+const optionalMapsUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => !v || isValidGoogleMapsUrl(v), {
+    message: 'Ingresa un enlace válido de Google Maps (google.com/maps o maps.app.goo.gl).',
+  })
+  .optional();
+
+const locationFields = {
+  locationReference: z.string().trim().max(200, 'La referencia debe tener máximo 200 caracteres').optional(),
+  locationLat: optionalCoord(-90, 90),
+  locationLng: optionalCoord(-180, 180),
+  mapsUrl: optionalMapsUrl,
+};
+
 export const createAdSchema = z.object({
   type: z.enum(AD_TYPES),
   title: z.string().trim().min(5, 'El título debe tener al menos 5 caracteres').max(120),
@@ -57,9 +80,12 @@ export const createAdSchema = z.object({
   startsAt: instantSchema.optional(),
   expiresAt: instantSchema.optional(),
   durationDays: durationDaysSchema.optional(),
+  ...locationFields,
   turnstileToken: z.string().optional(),
 }).refine((v) => !(v.expiresAt && v.durationDays !== undefined), {
   message: 'Elige una fecha de fin o una duración.', path: ['expiresAt'],
+}).refine((v) => (v.locationLat === undefined) === (v.locationLng === undefined), {
+  message: 'Latitud y longitud deben enviarse juntas.', path: ['locationLat'],
 });
 
 export const updateAdSchema = z.object({
@@ -68,7 +94,10 @@ export const updateAdSchema = z.object({
   category: z.enum(AD_CATEGORIES).optional(),
   district: districtSchema.optional(),
   pricePen: z.coerce.number().min(0).max(1_000_000).optional(),
+  ...locationFields,
   status: z.enum(['active', 'paused']).optional(),
+}).refine((v) => (v.locationLat === undefined) === (v.locationLng === undefined), {
+  message: 'Latitud y longitud deben enviarse juntas.', path: ['locationLat'],
 });
 
 export const listAdsQuerySchema = z.object({
@@ -97,6 +126,14 @@ export const enhanceAdSchema = z.object({
   title: z.string().trim().min(3).max(120),
   description: z.string().trim().min(5).max(2000),
   category: z.enum(AD_CATEGORIES).optional(),
+  district: districtSchema.optional(),
+  locationReference: z.string().trim().max(200).optional(),
+  turnstileToken: z.string().optional(),
+});
+
+export const draftAdSchema = z.object({
+  prompt: z.string().trim().min(8, 'Describe brevemente lo que deseas anunciar (mín. 8 caracteres)').max(600),
+  preferredType: z.enum(AD_TYPES).optional(),
   district: districtSchema.optional(),
   turnstileToken: z.string().optional(),
 });
