@@ -6,6 +6,14 @@ compatibility_flags = ["nodejs_compat"]
 [observability]
 enabled = true
 
+[observability.traces]
+enabled = true
+
+[assets]
+directory = "../web/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
 [triggers]
 crons = ["* * * * *"]
 
@@ -138,18 +146,30 @@ dataset = "anunciaedge_metrics_staging"
 [env.production]
 name = "anunciaedge-api-prod"
 
+[env.production.observability]
+enabled = true
+
+[env.production.observability.traces]
+enabled = true
+
+[env.production.assets]
+directory = "../web/dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
 [env.production.triggers]
 crons = ["* * * * *"]
 
 [env.production.vars]
 ENVIRONMENT = "production"
-CORS_ORIGIN = "https://anunciaedge.pages.dev"
+CORS_ORIGIN = "https://anunciaedge-api-prod.jhon-espinoza-27.workers.dev"
+TURNSTILE_SITE_KEY = "0x4AAAAAAGjN2iPq0oBf-w86"
 AI_MODE = "cloudflare"
 
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "anunciaedge-db"
-database_id = "REPLACE_WITH_PROD_D1_ID"
+database_id = "62b37675-4212-4a36-89b0-9d58cc334e64"
 migrations_dir = "migrations"
 
 [[env.production.r2_buckets]]
@@ -158,7 +178,7 @@ bucket_name = "anunciaedge-media"
 
 [[env.production.kv_namespaces]]
 binding = "CATALOG_KV"
-id = "REPLACE_WITH_PROD_KV_ID"
+id = "a1373c9b04164e199c9e9b51e92ee437"
 
 [[env.production.vectorize]]
 binding = "AD_VECTORS"
@@ -190,6 +210,8 @@ name = "campaign-lifecycle"
 binding = "CAMPAIGN_WORKFLOW"
 class_name = "CampaignLifecycleWorkflow"
 
-[[env.production.analytics_engine_datasets]]
-binding = "AD_METRICS"
-dataset = "anunciaedge_metrics"
+# Descomentar tras activar Analytics Engine en el panel de Cloudflare:
+# https://dash.cloudflare.com/ba34f51de019f2398b5ed938a63e648b/workers/analytics-engine
+# [[env.production.analytics_engine_datasets]]
+# binding = "AD_METRICS"
+# dataset = "anunciaedge_metrics"

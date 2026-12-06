@@ -461,8 +461,15 @@ export function App() {
             >
               <Menu aria-hidden="true" className="size-5" />
             </button>
-            <span className="truncate text-base font-extrabold tracking-tight text-ink lg:hidden">
-              PubliGo<span className="text-amber-500">.</span>
+            <span className="flex min-w-0 items-center gap-2 lg:hidden">
+              <img
+                src="/logo.png"
+                alt="Logo PubliGo"
+                className="size-10 shrink-0 object-contain drop-shadow-xs"
+              />
+              <span className="truncate text-xl font-extrabold tracking-tight text-ink">
+                Publi<span className="pg-brand-go text-[1.16em]">Go</span>
+              </span>
             </span>
             {tab === 'explore' && (
               <span className="hidden text-sm font-bold tracking-tight text-ink lg:block">
@@ -559,8 +566,13 @@ export function App() {
             setFilters(next);
           }}
           onSaveSearch={() => {
+            if (!user) {
+              setToast('Inicia sesión para guardar búsquedas y recibir avisos nuevos.');
+              setAuthPurpose('sign-in');
+              return;
+            }
             saved.saveSearch({ query: searchQuery.trim(), type: typeFilter, semantic: semanticMode, filters });
-            setToast('Búsqueda guardada en este navegador.');
+            setToast('Búsqueda guardada en tu cuenta.');
           }}
         />
       )}
@@ -742,7 +754,14 @@ export function App() {
                     <button type="button" onClick={() => startContact(ad)} aria-label={`Contactar por ${ad.title}`} className="pg-secondary min-h-10 px-3 text-xs font-bold">
                       <MessageCircle aria-hidden="true" className="size-4 text-accent-ink" /> Chat
                     </button>
-                    <WhatsAppContact ad={ad} />
+                    <WhatsAppContact
+                      ad={ad}
+                      authenticated={Boolean(user)}
+                      onRequireAuth={() => {
+                        setToast('Inicia sesión para contactar por WhatsApp.');
+                        setAuthPurpose('sign-in');
+                      }}
+                    />
                     </div>
                     <button
                       type="button"
@@ -752,8 +771,20 @@ export function App() {
                     >
                       Ver detalle <ArrowUpRight aria-hidden="true" className="size-3.5" />
                     </button>
-                    <button type="button" aria-pressed={saved.ads.includes(ad.id)} aria-label={`Guardar aviso: ${ad.title}`} onClick={() => saved.toggleAd(ad.id)}
-                      className="relative z-10 ml-auto grid size-10 place-items-center rounded-xl border border-transparent text-muted transition-all hover:border-line hover:bg-subtle active:scale-95 aria-pressed:border-accent-line aria-pressed:bg-accent-soft aria-pressed:text-accent-ink">
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(user) && saved.ads.includes(ad.id)}
+                      aria-label={`Guardar aviso: ${ad.title}`}
+                      onClick={() => {
+                        if (!user) {
+                          setToast('Inicia sesión para guardar tus avisos favoritos.');
+                          setAuthPurpose('sign-in');
+                          return;
+                        }
+                        saved.toggleAd(ad.id);
+                      }}
+                      className="relative z-10 ml-auto grid size-10 place-items-center rounded-xl border border-transparent text-muted transition-all hover:border-line hover:bg-subtle active:scale-95 aria-pressed:border-accent-line aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
+                    >
                       <Bookmark aria-hidden="true" className="size-4" />
                     </button>
                   </div>

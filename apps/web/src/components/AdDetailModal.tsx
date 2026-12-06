@@ -341,14 +341,31 @@ export function AdDetailModal({
 
           {!isOwner && visible && (
             <div className="space-y-2">
-              <p className="text-sm font-bold text-ink">{ad.type === 'offer' ? 'Contactar al anunciante' : 'Contactar a quien solicita'}</p>
-              <div className="flex flex-wrap gap-2">
-              <WhatsAppContact ad={ad} />
-              <button type="button" onClick={() => onOpenChat(ad)} className="pg-primary">
-                <MessageCircle aria-hidden="true" className="size-4" /> Chat de PubliGo
-              </button>
-              </div>
-              {!publicAdContact(ad.description).phone && <p className="text-xs text-muted">Este aviso aún no tiene WhatsApp disponible.</p>}
+              <p className="text-sm font-bold text-ink">
+                {ad.type === 'offer' ? 'Contactar al anunciante' : 'Contactar a quien publica'}
+              </p>
+              {currentUser ? (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    <WhatsAppContact ad={ad} authenticated />
+                    <button type="button" onClick={() => onOpenChat(ad)} className="pg-primary">
+                      <MessageCircle aria-hidden="true" className="size-4" /> Chat de PubliGo
+                    </button>
+                  </div>
+                  {!publicAdContact(ad.description).phone && (
+                    <p className="text-xs text-muted">Este aviso aún no tiene WhatsApp disponible.</p>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-1.5">
+                  <button type="button" onClick={() => onOpenChat(ad)} className="pg-primary">
+                    <MessageCircle aria-hidden="true" className="size-4" /> Inicia sesión para contactar
+                  </button>
+                  <p className="text-xs text-muted">
+                    Crea tu cuenta o inicia sesión para chatear en privado o ver el WhatsApp.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -394,7 +411,14 @@ export function AdDetailModal({
             </div>
           </div>
         )}
-        {!isOwner && visible && <ReportAd key={currentUser?.id ?? 'guest'} adId={ad.id} userId={currentUser?.id} />}
+        {!isOwner && visible && (
+          <ReportAd
+            key={currentUser?.id ?? 'guest'}
+            adId={ad.id}
+            userId={currentUser?.id}
+            onRequireAuth={onOrderLogin}
+          />
+        )}
       </div>
     </div>
   );

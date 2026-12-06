@@ -80,12 +80,14 @@ export function AppSidebar({
             aria-label="PubliGo, explorar avisos"
             className="flex min-w-0 items-center gap-2.5 rounded-xl p-1 text-left transition hover:bg-subtle"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 text-xs font-black text-slate-950 shadow-sm">
-              PG
-            </span>
+            <img
+              src="/logo.png"
+              alt="Logo PubliGo"
+              className="size-12 shrink-0 object-contain drop-shadow-xs"
+            />
             <span className="min-w-0">
-              <span className="block text-base font-extrabold tracking-tight text-ink">
-                PubliGo<span className="text-amber-500">.</span>
+              <span className="block text-xl font-extrabold tracking-tight text-ink leading-tight">
+                Publi<span className="pg-brand-go text-[1.18em]">Go</span>
               </span>
               <span className="block text-[11px] font-medium text-quiet">Ayacucho</span>
             </span>

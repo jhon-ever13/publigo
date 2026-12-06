@@ -34,7 +34,7 @@ const FRAUD_AND_PROHIBITED_PATTERNS: Array<{ regex: RegExp; reason: string }> = 
   },
   {
     regex: /(armas\s+de\s+fuego|drogas\s+ilegales|documentos\s+falsos|certificados\s+bamba|estafa)/i,
-    reason: 'Contenido prohibido por las políticas de seguridad de AnunciaEdge',
+    reason: 'Contenido prohibido por las políticas de seguridad de PubliGo',
   },
   {
     regex: /(https?:\/\/\S+.*){3,}/i,
@@ -143,7 +143,7 @@ export async function moderateAdContent(
   return {
     approved: true,
     verdict: 'approved',
-    reason: 'Contenido válido conforme a las normas locales de AnunciaEdge',
+    reason: 'Contenido válido conforme a las normas locales de PubliGo',
     confidence: 0.92,
   };
 }

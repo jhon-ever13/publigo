@@ -164,6 +164,11 @@
   .pg-close {
     @apply grid size-10 shrink-0 place-items-center rounded-xl text-muted transition-all duration-150 hover:bg-raised hover:text-ink active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink;
   }
+
+  .pg-brand-go {
+    font-family: "Pacifico", "Segoe Script", "Brush Script MT", cursive;
+    @apply ml-0.5 inline-block bg-gradient-to-r from-amber-500 to-orange-500 bg-clip-text pr-1 font-normal text-transparent;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -11,12 +11,40 @@ const reasons = [
 
 type ReportReason = (typeof reasons)[number][0];
 
-export function ReportAd({ adId, userId }: { adId: string; userId?: string }) {
+export function ReportAd({
+  adId,
+  userId,
+  onRequireAuth,
+}: {
+  adId: string;
+  userId?: string;
+  onRequireAuth?: () => void;
+}) {
   const [reason, setReason] = useState<ReportReason | ''>('');
   const [details, setDetails] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState('');
+
+  if (!userId) {
+    return (
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-4 py-3 text-xs text-muted">
+        <span className="inline-flex items-center gap-2 font-semibold">
+          <Flag aria-hidden="true" className="size-4 text-danger-ink" />
+          ¿Ves algún problema con este aviso? Inicia sesión para reportarlo.
+        </span>
+        {onRequireAuth && (
+          <button
+            type="button"
+            onClick={onRequireAuth}
+            className="rounded-lg bg-surface px-3 py-1.5 font-bold text-ink ring-1 ring-line transition hover:bg-subtle"
+          >
+            Iniciar sesión
+          </button>
+        )}
+      </div>
+    );
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -24,9 +24,15 @@ import { api } from '../lib/api.js';
 import { compressImageToWebP } from '../lib/imageCompress.js';
 
 const accountLabels: Record<UserDTO['role'], string> = {
-  client: 'Cuenta personal',
+  client: 'Cliente / Visitante',
   mype: 'Anunciante / MYPE',
   admin: 'Administración',
+};
+
+const accountBannerSubtitle: Record<UserDTO['role'], string> = {
+  client: 'Cuenta personal · Ayacucho',
+  mype: 'Perfil comercial MYPE · Ayacucho',
+  admin: 'Consola de moderación · Ayacucho',
 };
 
 const localDate = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' });
@@ -189,7 +195,7 @@ export function AccountPage({
           />
           <div className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-amber-200 backdrop-blur-xs">
             <ShieldCheck aria-hidden="true" className="size-3.5" />
-            Perfil en PubliGo Ayacucho
+            {accountBannerSubtitle[user.role]}
           </div>
         </div>
 

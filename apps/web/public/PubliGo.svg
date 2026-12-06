@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 1024" role="img" aria-labelledby="title">
+  <title id="title">PubliGoo</title>
+  <defs>
+    <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="630" y1="72" x2="1108" y2="474">
+      <stop stop-color="#FCD34D"/>
+      <stop offset=".35" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#FB923C"/>
+    </linearGradient>
+    <linearGradient id="stem" gradientUnits="userSpaceOnUse" x1="641" y1="214" x2="750" y2="559">
+      <stop stop-color="#FDBA74"/>
+      <stop offset=".55" stop-color="#FB923C"/>
+      <stop offset="1" stop-color="#FB923C"/>
+    </linearGradient>
+    <linearGradient id="script" gradientUnits="userSpaceOnUse" x1="815" y1="579" x2="1045" y2="627">
+      <stop stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#FB923C"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#arc)" d="M491 320
+    C463 326 437 315 424 296 C410 276 412 254 423 232
+    C469 145 612 65 746 72 C912 76 1055 183 1102 307
+    C1129 379 1116 435 1073 461 C1024 491 947 479 849 423
+    C941 375 981 330 967 263 C951 180 861 113 775 104
+    C641 88 509 143 446 232 C428 259 427 282 439 297
+    C451 311 470 317 491 320Z"/>
+  <path fill="#FB923C" d="M909 262
+    C852 232 782 203 724 206 C662 207 612 239 610 287
+    C608 323 632 365 652 414 C693 511 713 565 696 731
+    C722 664 731 581 732 495 C733 385 769 311 909 262Z"/>
+  <path fill="url(#stem)" d="M876 247
+    C822 218 767 204 724 206 C662 207 612 239 610 287
+    C608 323 632 365 652 414 C677 473 693 516 699 566
+    C700 520 710 496 705 463 C693 407 690 360 708 324
+    C740 262 806 238 876 247Z"/>
+  <path fill="url(#script)" d="M872 602
+    C890 592 906 579 909 569 C913 557 905 554 894 558
+    C869 565 845 582 827 602 C813 618 809 634 816 642
+    C824 653 843 642 858 633 L906 603 L909 606
+    C893 637 874 680 850 703 C839 714 828 714 823 708
+    C813 693 841 668 863 651 C895 627 926 607 948 593
+    L951 599 C927 614 896 635 868 656
+    C847 672 822 694 828 704 C832 709 841 701 845 697
+    C868 674 881 643 890 621 C870 633 851 646 833 653
+    C817 660 804 654 802 642 C798 626 808 609 823 594
+    C842 574 866 559 889 552 C907 546 917 552 915 565
+    C913 582 893 594 873 604Z"/>
+  <path fill="url(#script)" fill-rule="evenodd" d="M1004 556
+    C1015 564 1002 586 985 600 C970 612 955 617 947 609
+    C937 600 947 580 963 567 C979 554 996 550 1004 556Z
+    M996 560 C990 555 976 564 966 574 C955 586 952 598 958 604
+    C964 610 977 601 986 591 C995 581 1002 566 996 560Z"/>
+  <path fill="url(#script)" d="M1004 544l-1-25 11-3z M1011 550l11-42 22-3z M1017 555l38-41 13 14z"/>
+</svg>

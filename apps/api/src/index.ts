@@ -58,7 +58,7 @@ app.use('/api/*', async (c, next) => {
 
 app.get('/api/health', (c) => {
   return c.json({
-    service: 'anunciaedge-api',
+    service: 'publigo-api',
     status: 'ok',
     stack: '100% Cloudflare Developer Platform',
     environment: c.env.ENVIRONMENT,
@@ -90,13 +90,13 @@ app.route('/api/stats', analyticsRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/orders', orderRoutes);
 
-app.notFound((c) => c.json({ error: 'Ruta no encontrada en AnunciaEdge API' }, 404));
+app.notFound((c) => c.json({ error: 'Ruta no encontrada en PubliGo API' }, 404));
 
 app.onError((err, c) => {
   console.error('Unhandled Worker error:', err);
   return c.json(
     {
-      error: 'Error interno en el borde de AnunciaEdge',
+      error: 'Error interno en el borde de PubliGo',
       requestId: c.get('requestId'),
     },
     500,
