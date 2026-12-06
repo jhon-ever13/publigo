@@ -43,6 +43,7 @@ export function AdDetailModal({
   const [metrics, setMetrics] = useState<AdAnalyticsDTO | null>(null);
   const [metricsError, setMetricsError] = useState(false);
   const [showEmbeddedMap, setShowEmbeddedMap] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
 
   const isOwner = Boolean(ad && currentUser && ad.userId === currentUser.id);
@@ -116,32 +117,12 @@ export function AdDetailModal({
             {visible && <p className="text-sm font-semibold text-accent-ink">{remainingTime(ad.expiresAt, now)}</p>}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="relative flex items-center gap-1.5">
             <button
               type="button"
-              onClick={async () => {
-                const shareUrl = `${window.location.origin}/?ad=${encodeURIComponent(ad.id)}`;
-                if (typeof navigator.share === 'function') {
-                  try {
-                    await navigator.share({
-                      title: ad.title,
-                      text: `${ad.title} — ${ad.district}, Ayacucho`,
-                      url: shareUrl,
-                    });
-                    return;
-                  } catch {
-                    // Usuario canceló o fallback a portapapeles
-                  }
-                }
-                try {
-                  await navigator.clipboard.writeText(shareUrl);
-                  setCopiedShare(true);
-                  window.setTimeout(() => setCopiedShare(false), 2500);
-                } catch {
-                  // Ignorar si portapapeles no está disponible
-                }
-              }}
+              onClick={() => setShareMenuOpen((open) => !open)}
               aria-label="Compartir aviso"
+              aria-expanded={shareMenuOpen}
               title="Compartir enlace del aviso"
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink transition hover:bg-subtle active:scale-95"
             >
@@ -155,6 +136,78 @@ export function AdDetailModal({
                 </>
               )}
             </button>
+            {shareMenuOpen && (() => {
+              const shareUrl = `${window.location.origin}/?ad=${encodeURIComponent(ad.id)}`;
+              const shareText = `${ad.title} — ${ad.district}, Ayacucho`;
+              const whatsappHref = `https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareUrl}`)}`;
+              const facebookHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+
+              async function copyShareLink() {
+                try {
+                  if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(shareUrl);
+                  } else {
+                    const el = document.createElement('textarea');
+                    el.value = shareUrl;
+                    el.style.position = 'fixed';
+                    el.style.opacity = '0';
+                    document.body.appendChild(el);
+                    el.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(el);
+                  }
+                  setCopiedShare(true);
+                  setShareMenuOpen(false);
+                  window.setTimeout(() => setCopiedShare(false), 2500);
+                } catch {
+                  setShareMenuOpen(false);
+                }
+              }
+
+              return (
+                <div className="pg-surface absolute right-0 top-full z-30 mt-2 w-60 space-y-1.5 p-2.5 shadow-xl">
+                  <div className="flex items-center justify-between px-1.5 pb-1">
+                    <span className="text-xs font-bold text-ink">Compartir aviso</span>
+                    <button
+                      type="button"
+                      onClick={() => setShareMenuOpen(false)}
+                      aria-label="Cerrar menú de compartir"
+                      className="rounded-lg p-1 text-muted hover:bg-subtle hover:text-ink"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void copyShareLink()}
+                    className="flex min-h-10 w-full items-center gap-2 rounded-xl bg-subtle px-3 text-left text-xs font-bold text-ink transition hover:bg-raised"
+                  >
+                    <Share2 aria-hidden="true" className="size-3.5 text-accent-ink" />
+                    Copiar enlace directo
+                  </button>
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShareMenuOpen(false)}
+                    className="flex min-h-10 w-full items-center gap-2 rounded-xl bg-success-soft px-3 text-xs font-bold text-success-ink transition hover:opacity-90"
+                  >
+                    <MessageCircle aria-hidden="true" className="size-3.5" />
+                    Enviar por WhatsApp
+                  </a>
+                  <a
+                    href={facebookHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShareMenuOpen(false)}
+                    className="flex min-h-10 w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs font-bold text-ink transition hover:bg-subtle"
+                  >
+                    <ExternalLink aria-hidden="true" className="size-3.5 text-muted" />
+                    Compartir en Facebook
+                  </a>
+                </div>
+              );
+            })()}
             <button
               type="button"
               onClick={onClose}
