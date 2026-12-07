@@ -9,6 +9,7 @@ import { issueJwt } from '../src/middleware/auth.js';
 import { effectiveAdStatus, runAdLifecycle } from '../src/services/adLifecycle.js';
 import { processAdModerationAndMatch } from '../src/queues/adModerationConsumer.js';
 import { expireCampaignInD1 } from '../src/workflows/CampaignLifecycleWorkflow.js';
+import { verifyGoogleIdToken } from '../src/services/googleAuth.js';
 
 const testEnv = env as Bindings & { TEST_MIGRATIONS: Parameters<typeof applyD1Migrations>[1] };
 
@@ -1047,5 +1048,80 @@ describe('AnunciaEdge — Pruebas Unitarias y Matriz Crítica QA (CP-01..CP-08)'
 
     const publicAfter = await SELF.fetch(`https://api.anunciaedge.local/api/listings/${ad.id}`);
     expect(publicAfter.status).toBe(404);
+  });
+
+  it('CP-14 (Google OAuth 2.0): Verifica firma RS256 de ID Token y expone /api/auth/providers', async () => {
+    const provRes = await SELF.fetch('https://api.anunciaedge.local/api/auth/providers');
+    expect(provRes.status).toBe(200);
+    const prov = (await provRes.json()) as { google: { enabled: boolean; clientId: string | null } };
+    expect(typeof prov.google.enabled).toBe('boolean');
+
+    // Generar par RS256 real con Web Crypto para validar verificación de firma
+    const keyPair = (await crypto.subtle.generateKey(
+      {
+        name: 'RSASSA-PKCS1-v1_5',
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: 'SHA-256',
+      },
+      true,
+      ['sign', 'verify'],
+    )) as CryptoKeyPair;
+
+    const publicJwk = (await crypto.subtle.exportKey('jwk', keyPair.publicKey)) as JsonWebKey & {
+      kid?: string;
+    };
+    publicJwk.kid = 'test-google-kid-1';
+
+    const b64u = (input: string | Uint8Array) => {
+      const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+      let bin = '';
+      for (const b of bytes) bin += String.fromCharCode(b);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    };
+
+    const now = Math.floor(Date.now() / 1000);
+    const header = b64u(JSON.stringify({ alg: 'RS256', kid: 'test-google-kid-1', typ: 'JWT' }));
+    const payload = b64u(
+      JSON.stringify({
+        iss: 'https://accounts.google.com',
+        aud: 'test-client-id.apps.googleusercontent.com',
+        sub: 'google-sub-12345',
+        email: 'usuario.google@ayacucho.pe',
+        email_verified: true,
+        name: 'María Ayacucho',
+        exp: now + 300,
+      }),
+    );
+    const sigBuf = await crypto.subtle.sign(
+      'RSASSA-PKCS1-v1_5',
+      keyPair.privateKey,
+      new TextEncoder().encode(`${header}.${payload}`),
+    );
+    const token = `${header}.${payload}.${b64u(new Uint8Array(sigBuf))}`;
+
+    const verified = await verifyGoogleIdToken(token, 'test-client-id.apps.googleusercontent.com', {
+      jwksProvider: async () => [publicJwk],
+      nowSeconds: now,
+    });
+    expect(verified.email).toBe('usuario.google@ayacucho.pe');
+    expect(verified.name).toBe('María Ayacucho');
+    expect(verified.emailVerified).toBe(true);
+
+    // Audiencia incorrecta debe fallar
+    await expect(
+      verifyGoogleIdToken(token, 'otro-client-id.apps.googleusercontent.com', {
+        jwksProvider: async () => [publicJwk],
+        nowSeconds: now,
+      }),
+    ).rejects.toThrow();
+
+    // Token expirado debe fallar
+    await expect(
+      verifyGoogleIdToken(token, 'test-client-id.apps.googleusercontent.com', {
+        jwksProvider: async () => [publicJwk],
+        nowSeconds: now + 600,
+      }),
+    ).rejects.toThrow();
   });
 });

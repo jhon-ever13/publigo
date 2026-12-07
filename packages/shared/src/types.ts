@@ -124,7 +124,7 @@ export interface ChatMessageDTO {
 
 export interface MatchAlertDTO {
   id: string;
-  type: 'match_found';
+  type: 'match_found' | 'admin_pending_offer' | 'admin_new_ad';
   sourceAdId: string;
   matchedAdId: string;
   matchedTitle: string;
@@ -132,6 +132,8 @@ export interface MatchAlertDTO {
   district: AyacuchoDistrict;
   pricePen: number;
   score: number;
+  authorName?: string;
+  message?: string;
   createdAt: string;
 }
 

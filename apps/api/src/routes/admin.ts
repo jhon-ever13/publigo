@@ -96,6 +96,43 @@ adminRoutes.get('/moderation', async (c) => {
     revision: r.revision,
   }));
 
+  if (!verdict || verdict === 'flagged') {
+    const pendingOffers = await c.env.DB.prepare(
+      `SELECT a.id, a.title, a.description, a.district, a.revision, a.created_at
+       FROM ads a
+       WHERE a.type = 'offer'
+         AND a.moderation_status = 'pending'
+         AND NOT EXISTS (
+           SELECT 1 FROM moderation_logs m WHERE m.ad_id = a.id AND m.revision = a.revision
+         )
+       ORDER BY a.created_at DESC
+       LIMIT 30`,
+    ).all<{
+      id: string;
+      title: string;
+      description: string;
+      district: string;
+      revision: number;
+      created_at: string;
+    }>();
+
+    for (const offer of pendingOffers.results ?? []) {
+      logs.unshift({
+        id: `pending-${offer.id}-r${offer.revision}`,
+        adId: offer.id,
+        adTitle: offer.title,
+        adDescription: offer.description,
+        adDistrict: offer.district,
+        verdict: 'flagged',
+        reason: 'Oferta pendiente de aprobación administrativa',
+        aiConfidence: 1,
+        reviewedBy: null,
+        createdAt: offer.created_at,
+        revision: offer.revision,
+      });
+    }
+  }
+
   return c.json({ logs });
 });
 

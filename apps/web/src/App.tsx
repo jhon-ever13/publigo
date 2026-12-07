@@ -152,7 +152,13 @@ export function App() {
           setAlerts(Array.from(new Map(frame.alerts.map((alert) => [alert.id, alert])).values()));
         } else if (frame.type === 'alert') {
           setAlerts((prev) => [frame.alert, ...prev.filter((alert) => alert.id !== frame.alert.id)]);
-          setToast(`Nuevo match (${Math.round(frame.alert.score * 100)}%): ${frame.alert.matchedTitle}`);
+          if (frame.alert.type === 'admin_pending_offer') {
+            setToast(`Nueva oferta pendiente de aprobación: ${frame.alert.matchedTitle}`);
+          } else if (frame.alert.type === 'admin_new_ad') {
+            setToast(`Nuevo aviso publicado: ${frame.alert.matchedTitle}`);
+          } else {
+            setToast(`Nuevo match (${Math.round(frame.alert.score * 100)}%): ${frame.alert.matchedTitle}`);
+          }
         }
       } catch {
         // Ignorar
@@ -511,7 +517,7 @@ export function App() {
                   type="button"
                   onClick={() => setShowAlerts((v) => !v)}
                   className="relative grid size-10 place-items-center rounded-xl bg-subtle text-muted hover:bg-raised focus-visible:outline-2 focus-visible:outline-amber-700"
-                  aria-label="Alertas de coincidencia IA"
+                  aria-label="Notificaciones en tiempo real"
                   aria-expanded={showAlerts}
                 >
                   <Bell className="h-4 w-4" />
@@ -523,22 +529,60 @@ export function App() {
                 </button>
                 {showAlerts && (
                   <div className="pg-surface absolute inset-x-4 top-full mt-2 p-4 text-ink shadow-xl sm:left-auto sm:right-6 sm:w-80">
-                    <p className="mb-2 text-sm font-bold text-ink">Alertas de coincidencias</p>
+                    <p className="mb-2 text-sm font-bold text-ink">
+                      {user.role === 'admin' ? 'Notificaciones en tiempo real' : 'Alertas de coincidencias'}
+                    </p>
                     {alerts.length === 0 ? (
-                      <p className="text-xs text-quiet">Sin coincidencias recientes.</p>
+                      <p className="text-xs text-quiet">Sin notificaciones recientes.</p>
                     ) : (
                       <div className="max-h-64 space-y-2 overflow-y-auto">
-                        {alerts.map((a) => (
-                          <button key={a.id} type="button" onClick={() => void openAlert(a.matchedAdId)} className="block w-full rounded-xl bg-canvas p-2.5 text-left text-xs hover:bg-match-soft focus-visible:outline-2 focus-visible:outline-violet-700">
-                            <p className="font-semibold text-ink">{a.matchedTitle}</p>
-                            <p className="text-[11px] text-quiet">
-                              {a.matchedType === 'offer' ? 'Oferta' : 'Aviso'} · {a.district} · S/ {a.pricePen.toFixed(2)} ·{' '}
-                              <span className="font-bold text-match-ink">
-                                {Math.round(a.score * 100)}% de coincidencia
-                              </span>
-                            </p>
-                          </button>
-                        ))}
+                        {alerts.map((a) => {
+                          const isPendingOffer = a.type === 'admin_pending_offer';
+                          const isAdminNewAd = a.type === 'admin_new_ad';
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => {
+                                if (isPendingOffer && user.role === 'admin') {
+                                  setShowAlerts(false);
+                                  setAdminOpen(true);
+                                } else {
+                                  void openAlert(a.matchedAdId);
+                                }
+                              }}
+                              className="block w-full rounded-xl bg-canvas p-2.5 text-left text-xs hover:bg-match-soft focus-visible:outline-2 focus-visible:outline-violet-700"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="truncate font-semibold text-ink">{a.matchedTitle}</p>
+                                {isPendingOffer && (
+                                  <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent-ink">
+                                    Por aprobar
+                                  </span>
+                                )}
+                                {isAdminNewAd && (
+                                  <span className="shrink-0 rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-bold text-success-ink">
+                                    Publicado
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-quiet">
+                                {a.matchedType === 'offer' ? 'Oferta' : 'Aviso'} · {a.district}
+                                {a.pricePen > 0 ? ` · S/ ${a.pricePen.toFixed(2)}` : ''}
+                                {isPendingOffer || isAdminNewAd ? (
+                                  <> · <span className="font-semibold text-ink">{a.authorName ?? 'Usuario'}</span></>
+                                ) : (
+                                  <>
+                                    {' · '}
+                                    <span className="font-bold text-match-ink">
+                                      {Math.round(a.score * 100)}% de coincidencia
+                                    </span>
+                                  </>
+                                )}
+                              </p>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

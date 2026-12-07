@@ -177,8 +177,8 @@ export function PublishModal({
     try {
       const res = await api.draftAd({
         prompt: aiPrompt.trim(),
+        preferredType: 'need',
         district,
-        turnstileToken: turnstileToken || undefined,
       });
       const d = res.data;
       setType(d.type);
@@ -194,20 +194,19 @@ export function PublishModal({
         locationReference: d.locationReference || prev.locationReference,
       }));
       setDraftNotice(
-        `Borrador generado con Cloudflare Workers AI (${d.type === 'offer' ? 'Oferta' : 'Aviso'} · ${d.category}). Ajusta el punto en Google Maps si lo necesitas.`,
+        `Borrador mejorado con IA (${d.type === 'offer' ? 'Oferta' : 'Aviso'} · ${d.category}). Ajusta el punto en Google Maps si lo necesitas.`,
       );
       setChoosingType(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo generar el borrador con IA.');
     } finally {
       setDrafting(false);
-      resetVerification();
     }
   }
 
   async function handleEnhanceWithAI() {
     if (title.trim().length < 3 || description.trim().length < 5) {
-      setError('Escribe primero un título y borrador corto para que Workers AI lo mejore.');
+      setError('Escribe primero un título y borrador corto para mejorarlo con IA.');
       return;
     }
     setError(null);
@@ -220,7 +219,6 @@ export function PublishModal({
         category: category || undefined,
         district,
         locationReference: location.locationReference.trim() || undefined,
-        turnstileToken: turnstileToken || undefined,
       });
       setTitle(res.data.improvedTitle);
       setDescription(res.data.improvedDescription);
@@ -228,7 +226,6 @@ export function PublishModal({
       setError(err instanceof Error ? err.message : 'No se pudo mejorar la redacción');
     } finally {
       setEnhancing(false);
-      resetVerification();
     }
   }
 
@@ -336,7 +333,7 @@ export function PublishModal({
                 {preview
                   ? 'Revisa el contenido, la ubicación en Google Maps y la vigencia.'
                   : choosingType
-                    ? 'Genera tu borrador con Cloudflare Workers AI o elige el tipo manualmente.'
+                    ? 'Mejora tu publicación con IA o elige el tipo manualmente.'
                     : 'Indica qué anuncias, el punto de referencia y hasta cuándo estará vigente.'}
               </p>
             </div>
@@ -358,7 +355,7 @@ export function PublishModal({
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm font-extrabold text-match-ink">
                   <Wand2 aria-hidden="true" className="size-4" />
-                  Crear anuncio con IA de Cloudflare
+                  Mejorar con la IA
                 </div>
                 <button
                   type="button"
@@ -378,7 +375,7 @@ export function PublishModal({
                 </button>
               </div>
               <p className="mb-2.5 text-xs text-muted">
-                Describe tu anuncio en una frase y Workers AI completará el título, descripción, categoría, distrito, vigencia y referencia.
+                Describe tu anuncio en una frase y la IA completará el título, descripción, categoría, distrito, vigencia y referencia.
               </p>
               <textarea
                 rows={3}
@@ -407,7 +404,7 @@ export function PublishModal({
                 className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-strong px-4 text-sm font-bold text-on-strong transition hover:bg-strong/90 disabled:opacity-50"
               >
                 <Sparkles aria-hidden="true" className="size-4" />
-                {drafting ? 'Generando borrador con Workers AI…' : 'Generar anuncio con IA'}
+                {drafting ? 'Mejorando con la IA…' : 'Mejorar con la IA'}
               </button>
             </section>
 
@@ -550,7 +547,11 @@ export function PublishModal({
             <legend className="px-1 text-sm font-bold text-ink">Vigencia · hora de Perú</legend>
             <label className="text-sm font-semibold text-muted sm:col-span-2">Inicio (opcional)
               <input type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} className="pg-field mt-1" />
-              <span className="mt-1 block text-xs font-normal">Si lo dejas vacío, la vigencia empieza al registrar el aviso. Se mostrará cuando esté aprobado.</span>
+              <span className="mt-1 block text-xs font-normal">
+                {type === 'offer'
+                  ? 'Si lo dejas vacío, la vigencia empieza al registrar la oferta. Las ofertas se muestran cuando el administrador las aprueba.'
+                  : 'Si lo dejas vacío, tu aviso se publica de inmediato sin necesidad de aprobación.'}
+              </span>
             </label>
             <label className="text-sm font-semibold text-muted">Finalización
               <select value={endMode} onChange={(event) => setEndMode(event.target.value === 'date' ? 'date' : 'duration')} className="pg-field mt-1">
@@ -592,6 +593,46 @@ export function PublishModal({
             <div className="mt-3 space-y-2">
               <PhoneField value={whatsAppPhone} onChange={setWhatsAppPhone} />
               <p className="text-xs text-muted">Si agregas un número, aparecerá en el aviso. Puedes usar solo el chat.</p>
+            </div>
+          </section>
+
+          <section
+            aria-label="Cambiar tipo de publicación"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-canvas p-3.5"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-ink">
+                Tipo de publicación: <span className="text-accent-ink">{type === 'need' ? 'Aviso' : 'Oferta'}</span>
+              </p>
+              <p className="text-[11px] text-muted">
+                {type === 'need'
+                  ? 'Se publica al instante sin esperar aprobación.'
+                  : 'Las ofertas requieren aprobación del administrador.'}
+              </p>
+            </div>
+            <div className="inline-flex rounded-xl bg-subtle p-1 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setType('need')}
+                className={`rounded-lg px-3 py-1.5 transition ${
+                  type === 'need'
+                    ? 'bg-surface text-ink shadow-xs ring-1 ring-line'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                Aviso
+              </button>
+              <button
+                type="button"
+                onClick={() => setType('offer')}
+                className={`rounded-lg px-3 py-1.5 transition ${
+                  type === 'offer'
+                    ? 'bg-surface text-ink shadow-xs ring-1 ring-line'
+                    : 'text-muted hover:text-ink'
+                }`}
+              >
+                Oferta
+              </button>
             </div>
           </section>
 
@@ -640,6 +681,19 @@ export function PublishModal({
                 {whatsAppPhone && <p className="text-sm font-semibold text-success-ink">WhatsApp público · +51 {whatsAppPhone}</p>}
               </div>
             </article>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-canvas px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-muted">
+                Publicar como: <strong className="text-ink">{type === 'need' ? 'Aviso' : 'Oferta'}</strong>
+              </span>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setType((prev) => (prev === 'need' ? 'offer' : 'need'))}
+                className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-bold text-ink transition hover:bg-subtle disabled:opacity-50"
+              >
+                Cambiar a {type === 'need' ? 'Oferta' : 'Aviso'}
+              </button>
+            </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => { setPreview(false); setPreviewPhotos([]); setError(null); }} disabled={submitting} className="min-h-11 rounded-lg border border-line px-3 text-sm font-semibold text-ink hover:bg-subtle">Volver a editar</button>
               <button type="button" onClick={() => void publishAd()} disabled={submitting || !turnstileToken} className="pg-primary">

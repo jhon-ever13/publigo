@@ -39,6 +39,12 @@ export const loginSchema = z.object({
   turnstileToken: z.string().optional(),
 });
 
+export const googleAuthSchema = z.object({
+  credential: z.string().min(20, 'Token de Google inválido'),
+  role: z.enum(['client', 'mype']).default('client'),
+  district: districtSchema.default('Huamanga'),
+});
+
 const instantSchema = z.string().datetime({ offset: true, message: 'Incluye la fecha, hora y zona horaria.' })
   .refine((v) => Number.isFinite(Date.parse(v)), 'Fecha inválida');
 const durationDaysSchema = z.coerce.number().int().positive();

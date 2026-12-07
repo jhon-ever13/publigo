@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import {
   ALLOWED_IMAGE_MIME_TYPES,
   MAX_IMAGE_BYTES,
+  googleAuthSchema,
   loginSchema,
   registerSchema,
   updateProfileSchema,
@@ -9,6 +10,7 @@ import {
 } from '@anunciaedge/shared';
 import type { AppEnv } from '../env.js';
 import { hashPassword, verifyPassword } from '../services/crypto.js';
+import { verifyGoogleIdToken } from '../services/googleAuth.js';
 import { issueJwt, requireAuth } from '../middleware/auth.js';
 import { verifyTurnstileToken } from '../middleware/turnstile.js';
 import { rateLimit } from '../middleware/rateLimit.js';
@@ -185,6 +187,119 @@ authRoutes.post(
     );
 
     return c.json({ user, token });
+  },
+);
+
+authRoutes.get('/providers', (c) => {
+  const clientId = c.env.GOOGLE_CLIENT_ID?.trim() || '';
+  return c.json({
+    google: {
+      enabled: Boolean(clientId),
+      clientId: clientId || null,
+    },
+  });
+});
+
+authRoutes.post(
+  '/google',
+  rateLimit({ scope: 'auth:google', limit: 30, windowSeconds: 60 }),
+  async (c) => {
+    const clientId = c.env.GOOGLE_CLIENT_ID?.trim();
+    if (!clientId) {
+      return c.json(
+        {
+          error:
+            'El acceso con Google aún no está configurado en el servidor (falta GOOGLE_CLIENT_ID).',
+          code: 'GOOGLE_NOT_CONFIGURED',
+        },
+        503,
+      );
+    }
+
+    const body = await c.req.json().catch(() => null);
+    const parsed = googleAuthSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json(
+        { error: 'Datos de autenticación con Google inválidos', details: parsed.error.flatten() },
+        400,
+      );
+    }
+
+    let profile;
+    try {
+      profile = await verifyGoogleIdToken(parsed.data.credential, clientId);
+    } catch (err) {
+      return c.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : 'No se pudo validar tu sesión con Google. Intenta nuevamente.',
+          code: 'GOOGLE_TOKEN_INVALID',
+        },
+        401,
+      );
+    }
+
+    const existing = await c.env.DB.prepare(
+      'SELECT id, name, email, password_hash, role, district, avatar_key, status, created_at FROM users WHERE email = ?',
+    )
+      .bind(profile.email)
+      .first<UserRow>();
+
+    if (existing) {
+      if (existing.status === 'suspended') {
+        return c.json(
+          {
+            error:
+              'Tu cuenta fue bloqueada por administración. Contacta a soporte para más información.',
+          },
+          403,
+        );
+      }
+
+      const user = toUserDTO(existing);
+      const token = await issueJwt(
+        {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          role: user.role,
+          district: user.district,
+        },
+        c.env,
+      );
+      return c.json({ user, token, isNewUser: false });
+    }
+
+    const id = `usr-${crypto.randomUUID()}`;
+    const randomPassword = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+    const passwordHash = await hashPassword(randomPassword);
+
+    await c.env.DB.prepare(
+      `INSERT INTO users (id, name, email, password_hash, role, district)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(id, profile.name, profile.email, passwordHash, parsed.data.role, parsed.data.district)
+      .run();
+
+    const created = await c.env.DB.prepare(
+      'SELECT id, name, email, password_hash, role, district, avatar_key, status, created_at FROM users WHERE id = ?',
+    )
+      .bind(id)
+      .first<UserRow>();
+
+    if (!created) {
+      return c.json({ error: 'No se pudo recuperar el usuario recién registrado con Google' }, 500);
+    }
+
+    const user = toUserDTO(created);
+    const token = await issueJwt(
+      { id: user.id, email: user.email, name: user.name, role: user.role, district: user.district },
+      c.env,
+    );
+
+    return c.json({ user, token, isNewUser: true }, 201);
   },
 );
 

@@ -290,10 +290,10 @@ function inferDistrictFromPrompt(text: string, fallback: AyacuchoDistrict): Ayac
 function inferTypeFromPrompt(text: string, preferred?: AdType): AdType {
   if (preferred) return preferred;
   const normalized = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (/(busco|necesito|se busca|se necesita|convocatoria|comunicado|aviso|urgente|requiero|solicito|evento|feria)/.test(normalized)) {
-    return 'need';
+  if (/(oferta|descuento|promocion|2x1|liquidacion|rebaja)/.test(normalized)) {
+    return 'offer';
   }
-  return 'offer';
+  return 'need';
 }
 
 function inferPriceFromPrompt(text: string): number {
@@ -346,7 +346,7 @@ export async function generateAdDraft(
               `Eres el asistente de creación de avisos y ofertas de PubliGo en Ayacucho, Perú. ` +
               `A partir de la idea del usuario devuelve SOLO JSON válido con esta forma exacta: ` +
               `{"type":"offer"|"need","title":string,"description":string,"category":string,"district":string,"pricePen":number,"durationDays":number,"locationReference":string,"suggestedTags":string[]}. ` +
-              `Usa "need" para avisos, convocatorias, empleos, urgencias, comunicados o búsquedas; usa "offer" para productos o servicios ofrecidos. ` +
+              `Por defecto usa "need" (Aviso: publicación general, alquiler, convocatoria, empleo, evento, urgencia o búsqueda). Usa "offer" únicamente si es una oferta comercial o descuento. ` +
               `Categorías válidas: ${AD_CATEGORIES.join(', ')}. Distritos válidos: ${AYACUCHO_DISTRICTS.join(', ')}. ` +
               `Si no hay precio, usa pricePen: 0. durationDays entre 1 y 30.`,
           },

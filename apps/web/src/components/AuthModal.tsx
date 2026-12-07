@@ -4,6 +4,7 @@ import { AYACUCHO_DISTRICTS, type AyacuchoDistrict, type UserDTO } from '@anunci
 import { api, setStoredToken } from '../lib/api.js';
 import { TurnstileWidget } from './TurnstileWidget.js';
 import { PhoneField } from './PhoneField.js';
+import { GoogleSignInButton } from './GoogleSignInButton.js';
 
 interface AuthModalProps {
   open: boolean;
@@ -80,6 +81,32 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
     }
   }
 
+  async function handleGoogleCredential(credential: string) {
+    if (loading) return;
+    const current = ++attempt.current;
+    setError(null);
+    setLoading(true);
+    try {
+      const result = await api.googleAuth({
+        credential,
+        role,
+        district,
+      });
+      if (current !== attempt.current) return;
+      setStoredToken(result.data.token);
+      onAuthenticated(result.data.user, phone.trim());
+      setPhone('');
+      setError(null);
+      onClose();
+    } catch (err) {
+      if (current === attempt.current) {
+        setError(err instanceof Error ? err.message : 'Error al autenticar con Google');
+      }
+    } finally {
+      if (current === attempt.current) setLoading(false);
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
       <div className="pg-surface max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto p-5 shadow-2xl sm:p-6">
@@ -144,6 +171,25 @@ export function AuthModal({ open, initialMode = 'register', onClose, onAuthentic
           >
             Registrarme
           </button>
+        </div>
+
+        <div className="mb-4">
+          <GoogleSignInButton
+            mode={mode}
+            disabled={loading}
+            onCredential={handleGoogleCredential}
+            onError={setError}
+          />
+          {mode === 'register' && (
+            <p className="mt-1.5 text-center text-[11px] text-quiet">
+              Al registrarte con Google se usará el tipo de cuenta y distrito seleccionados abajo.
+            </p>
+          )}
+          <div className="my-4 flex items-center gap-3 text-xs text-quiet">
+            <span className="h-px flex-1 bg-line" />
+            <span>o continúa con tu correo</span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -12,6 +12,10 @@ import {
   updateAdSchema,
   type AdDTO,
   type AdQueueEvent,
+  type AdStatus,
+  type AdType,
+  type AyacuchoDistrict,
+  type MatchAlertDTO,
 } from '@anunciaedge/shared';
 import type { AppEnv, Bindings } from '../env.js';
 import { effectiveAdStatus, queueEventFromRow } from '../services/adLifecycle.js';
@@ -111,6 +115,57 @@ async function enqueueReview(env: Bindings, event: AdQueueEvent): Promise<boolea
     // D1 keeps the pending revision. The scheduled handler retries delivery.
     console.error('Revisión pendiente de reenvío', event.adId, event.revision);
     return false;
+  }
+}
+
+async function notifyAdminsOfPublication(
+  env: Bindings,
+  payload: {
+    adId: string;
+    type: AdType;
+    title: string;
+    district: AyacuchoDistrict;
+    pricePen: number;
+    authorName: string;
+    requiresApproval: boolean;
+  },
+): Promise<void> {
+  try {
+    const admins = await env.DB.prepare(
+      `SELECT id FROM users WHERE role = 'admin' AND (status IS NULL OR status = 'active')`,
+    ).all<{ id: string }>();
+
+    const alert: MatchAlertDTO = {
+      id: `adm-${payload.adId}-${Date.now()}`,
+      type: payload.requiresApproval ? 'admin_pending_offer' : 'admin_new_ad',
+      sourceAdId: payload.adId,
+      matchedAdId: payload.adId,
+      matchedTitle: payload.title,
+      matchedType: payload.type,
+      district: payload.district,
+      pricePen: payload.pricePen,
+      score: 1,
+      authorName: payload.authorName,
+      message: payload.requiresApproval
+        ? 'Nueva oferta pendiente de aprobación'
+        : 'Nuevo aviso publicado en PubliGo',
+      createdAt: new Date().toISOString(),
+    };
+
+    for (const admin of admins.results ?? []) {
+      try {
+        const stub = env.ALERT_HUB.get(env.ALERT_HUB.idFromName(`user:${admin.id}`));
+        await stub.fetch('https://alerts.internal/notify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(alert),
+        });
+      } catch {
+        // Ignorar errores individuales de entrega al Durable Object
+      }
+    }
+  } catch {
+    // No bloquear la publicación si falla la notificación al admin
   }
 }
 
@@ -423,11 +478,20 @@ adsRoutes.post('/', requireAuth, async (c) => {
   const locationLng = parsed.data.locationLng ?? extractedCoords?.lng ?? null;
   const mapsUrl = parsed.data.mapsUrl ?? '';
 
+  const requiresAdminApproval = parsed.data.type === 'offer';
+  const nowIso = new Date().toISOString();
+  const initialModeration = requiresAdminApproval ? 'pending' : 'approved';
+  const initialStatus: AdStatus = requiresAdminApproval
+    ? 'pending'
+    : window.startsAt <= nowIso
+      ? 'active'
+      : 'pending';
+
   await c.env.DB.prepare(
     `INSERT INTO ads (id, user_id, type, title, description, category, district, price_pen, status, is_featured,
                       media_keys, starts_at, expires_at, moderation_status,
                       location_reference, location_lat, location_lng, maps_url)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       adId,
@@ -438,9 +502,11 @@ adsRoutes.post('/', requireAuth, async (c) => {
       parsed.data.category,
       parsed.data.district,
       parsed.data.pricePen,
+      initialStatus,
       JSON.stringify(mediaKeys),
       window.startsAt,
       window.expiresAt,
+      initialModeration,
       locationReference,
       locationLat,
       locationLng,
@@ -462,6 +528,16 @@ adsRoutes.post('/', requireAuth, async (c) => {
 
   const queued = await enqueueReview(c.env, queuePayload);
 
+  await notifyAdminsOfPublication(c.env, {
+    adId,
+    type: parsed.data.type,
+    title: parsed.data.title,
+    district: parsed.data.district,
+    pricePen: parsed.data.pricePen,
+    authorName: user.name,
+    requiresApproval: requiresAdminApproval,
+  });
+
   const created = await c.env.DB.prepare(
     `SELECT a.*, u.name AS author_name
      FROM ads a
@@ -475,7 +551,9 @@ adsRoutes.post('/', requireAuth, async (c) => {
     {
       ad: created ? mapAdRowToDTO(created) : null,
       queued,
-      message: 'Anuncio recibido. En proceso de moderación IA y emparejamiento semántico.',
+      message: requiresAdminApproval
+        ? 'Oferta recibida. Quedó pendiente de aprobación por el administrador.'
+        : '¡Tu aviso ya está publicado y visible en PubliGo!',
     },
     201,
   );
@@ -528,7 +606,7 @@ async function changeAd(c: Context<AppEnv>, id: string, toggle = false) {
   if (data.status && row.moderation_status === 'rejected') {
     return c.json({ error: 'Edita el aviso rechazado para solicitar una nueva revisión.' }, 409);
   }
-  const moderation = edited ? 'pending' : row.moderation_status;
+  const moderation = edited && row.type === 'offer' ? 'pending' : row.moderation_status;
   const paused = data.status ? data.status === 'paused' : row.status === 'paused';
   const now = new Date().toISOString();
   let status = row.status;

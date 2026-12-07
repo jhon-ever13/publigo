@@ -45,9 +45,20 @@ app.use('*', async (c, next) => {
 
 // CORS configurado para Cloudflare Pages PWA
 app.use('/api/*', async (c, next) => {
-  const origin = c.env.CORS_ORIGIN || '*';
+  const rawOrigin = c.env.CORS_ORIGIN || '*';
+  const allowedOrigins =
+    rawOrigin === '*'
+      ? '*'
+      : [
+          ...rawOrigin
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean),
+          'http://localhost:5173',
+          'http://127.0.0.1:5173',
+        ];
   const middleware = cors({
-    origin: origin === '*' ? '*' : [origin, 'http://localhost:5173', 'http://127.0.0.1:5173'],
+    origin: allowedOrigins,
     allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Webhook-Signature', 'Cf-Access-Jwt-Assertion'],
     exposeHeaders: ['X-Cache', 'X-RateLimit-Remaining', 'X-Request-Id', 'X-Server-Time'],

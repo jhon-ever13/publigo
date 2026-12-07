@@ -43,6 +43,7 @@ index_name = "anunciaedge-embeddings"
 
 [ai]
 binding = "AI"
+remote = true
 
 [[durable_objects.bindings]]
 name = "CHAT_ROOM"
@@ -146,6 +147,10 @@ dataset = "anunciaedge_metrics_staging"
 [env.production]
 name = "anunciaedge-api-prod"
 
+[[env.production.routes]]
+pattern = "publigo.jhoncode.online"
+custom_domain = true
+
 [env.production.observability]
 enabled = true
 
@@ -162,9 +167,10 @@ crons = ["* * * * *"]
 
 [env.production.vars]
 ENVIRONMENT = "production"
-CORS_ORIGIN = "https://anunciaedge-api-prod.jhon-espinoza-27.workers.dev"
+CORS_ORIGIN = "https://publigo.jhoncode.online,https://anunciaedge-api-prod.jhon-espinoza-27.workers.dev"
 TURNSTILE_SITE_KEY = "0x4AAAAAAGjN2iPq0oBf-w86"
 AI_MODE = "cloudflare"
+GOOGLE_CLIENT_ID = "404466291415-ntvh9do9vtvunpoe378maq3v51hva5mi.apps.googleusercontent.com"
 
 [[env.production.d1_databases]]
 binding = "DB"

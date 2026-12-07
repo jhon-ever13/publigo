@@ -234,6 +234,21 @@ export const api = {
     });
   },
 
+  authProviders() {
+    return request<{ google: { enabled: boolean; clientId: string | null } }>('/api/auth/providers');
+  },
+
+  googleAuth(payload: {
+    credential: string;
+    role?: 'client' | 'mype';
+    district?: AyacuchoDistrict;
+  }) {
+    return request<{ user: UserDTO; token: string; isNewUser: boolean }>('/api/auth/google', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   me() {
     return request<{ user: UserDTO }>('/api/auth/me');
   },

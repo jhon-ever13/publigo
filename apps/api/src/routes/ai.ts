@@ -24,14 +24,14 @@ aiRoutes.post(
       return c.json({ error: 'Datos inválidos para mejorar redacción', details: parsed.error.flatten() }, 400);
     }
 
-    if (c.env.ENVIRONMENT === 'production' || parsed.data.turnstileToken) {
+    if (parsed.data.turnstileToken) {
       const turnstile = await verifyTurnstileToken(
         parsed.data.turnstileToken,
         c.req.header('CF-Connecting-IP'),
         c.env,
       );
       if (!turnstile.success) {
-        return c.json({ error: 'Validación Turnstile requerida para usar IA' }, 403);
+        return c.json({ error: 'Validación Turnstile inválida para usar IA' }, 403);
       }
     }
 
@@ -66,14 +66,14 @@ aiRoutes.post(
       );
     }
 
-    if (c.env.ENVIRONMENT === 'production' || parsed.data.turnstileToken) {
+    if (parsed.data.turnstileToken) {
       const turnstile = await verifyTurnstileToken(
         parsed.data.turnstileToken,
         c.req.header('CF-Connecting-IP'),
         c.env,
       );
       if (!turnstile.success) {
-        return c.json({ error: 'Validación Turnstile requerida para usar IA' }, 403);
+        return c.json({ error: 'Validación Turnstile inválida para usar IA' }, 403);
       }
     }
 
