@@ -33,7 +33,7 @@ adminRoutes.use('*', optionalAuth, requireZeroTrustAccess);
  * GET /api/admin/overview — Salud operativa y conteos de moderación desde D1.
  */
 adminRoutes.get('/overview', async (c) => {
-  const [usersCount, adsByStatus, activeCampaigns, rejectedLogs] = await Promise.all([
+  const [usersCount, adsByStatus, activeCampaigns, rejectedLogs, pendingOffers] = await Promise.all([
     c.env.DB.prepare('SELECT COUNT(*) AS total FROM users').first<{ total: number }>(),
     c.env.DB.prepare(`SELECT CASE
       WHEN status='expired' OR expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 'expired'
@@ -51,13 +51,16 @@ adminRoutes.get('/overview', async (c) => {
     c.env.DB.prepare(
       `SELECT COUNT(*) AS total FROM moderation_logs WHERE verdict != 'approved' AND reviewed_by IS NULL`,
     ).first<{ total: number }>(),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS total FROM ads WHERE type = 'offer' AND moderation_status = 'pending'`,
+    ).first<{ total: number }>(),
   ]);
 
   return c.json({
     usersTotal: Number(usersCount?.total ?? 0),
     adsByStatus: adsByStatus.results ?? [],
     paidCampaignsTotal: Number(activeCampaigns?.total ?? 0),
-    pendingEscalations: Number(rejectedLogs?.total ?? 0),
+    pendingEscalations: Number(rejectedLogs?.total ?? 0) + Number(pendingOffers?.total ?? 0),
     environment: c.env.ENVIRONMENT,
   });
 });

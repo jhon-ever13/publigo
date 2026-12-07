@@ -15,6 +15,7 @@ import { ReportAd } from './ReportAd.js';
 import { RequestOrder } from './MarketOrders.js';
 import { formatPeruTime, isPublicAd, remainingTime, serverNow } from '../lib/publicationTime.js';
 import { AdImage } from './AdImage.js';
+import { DefaultAdCover } from './DefaultAdCover.js';
 
 interface AdDetailModalProps {
   ad: AdDTO | null;
@@ -251,7 +252,7 @@ export function AdDetailModal({
           </div>
         )}
 
-        {ad.mediaUrls.length > 0 && (
+        {ad.mediaUrls.length > 0 ? (
           <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {Array.from(new Set(ad.mediaUrls)).map((url) => (
               <AdImage authenticated={isOwner}
@@ -263,6 +264,13 @@ export function AdDetailModal({
               />
             ))}
           </div>
+        ) : (
+          <DefaultAdCover
+            type={ad.type}
+            category={ad.category}
+            district={ad.district}
+            className="mb-4 max-h-52 rounded-2xl"
+          />
         )}
 
         <p className="mb-4 whitespace-pre-wrap text-sm leading-relaxed text-muted">

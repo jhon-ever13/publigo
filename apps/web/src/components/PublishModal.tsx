@@ -28,6 +28,7 @@ import { compressImageToWebP } from '../lib/imageCompress.js';
 import { TurnstileWidget } from './TurnstileWidget.js';
 import { PhoneField } from './PhoneField.js';
 import { LocationPicker, type LocationValue } from './LocationPicker.js';
+import { DefaultAdCover } from './DefaultAdCover.js';
 import { publicAdContact, withPublicWhatsApp } from '../lib/marketplace.js';
 import { formatPeruTime, fromPeruInput, serverNow } from '../lib/publicationTime.js';
 
@@ -648,7 +649,15 @@ export function PublishModal({
         {preview && (
           <div className="space-y-4">
             <article className="pg-surface overflow-hidden">
-              {previewPhotos[0] && <img src={previewPhotos[0]} alt="Foto principal del aviso" className="aspect-video w-full object-cover" />}
+              {previewPhotos[0] ? (
+                <img src={previewPhotos[0]} alt="Foto principal del aviso" className="aspect-video w-full object-cover" />
+              ) : (
+                <DefaultAdCover
+                  type={type}
+                  category={category}
+                  district={district}
+                />
+              )}
               {previewPhotos.length > 1 && <div className="flex gap-2 overflow-x-auto px-4 pt-3">
                 {previewPhotos.slice(1).map((photo, index) => <img key={photo} src={photo} alt={`Foto ${index + 2} del aviso`} className="size-14 shrink-0 rounded-md object-cover" />)}
               </div>}

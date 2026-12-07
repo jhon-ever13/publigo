@@ -235,7 +235,10 @@ export const api = {
   },
 
   authProviders() {
-    return request<{ google: { enabled: boolean; clientId: string | null } }>('/api/auth/providers');
+    return request<{
+      google: { enabled: boolean; clientId: string | null };
+      turnstile?: { siteKey: string | null };
+    }>('/api/auth/providers');
   },
 
   googleAuth(payload: {

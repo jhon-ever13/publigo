@@ -19,6 +19,7 @@ export interface ProcessedAdOutcome {
 export async function processAdModerationAndMatch(
   env: Bindings,
   message: AdQueueEvent,
+  options?: { requireManualOfferApproval?: boolean },
 ): Promise<ProcessedAdOutcome> {
   const readAd = () => env.DB.prepare('SELECT * FROM ads WHERE id=?').bind(message.adId).first<LifecycleAd>();
   let ad = await readAd();
@@ -32,6 +33,13 @@ export async function processAdModerationAndMatch(
   let reason = 'Aprobación registrada';
   if (ad.moderation_status === 'pending') {
     const moderation = await moderateAdContent(env, event);
+    if (options?.requireManualOfferApproval && ad.type === 'offer' && moderation.approved) {
+      // Las ofertas requieren aprobación manual del administrador antes de hacerse públicas.
+      trackPlatformMetric(env, {
+        eventType: 'ai_moderation', route: 'queue:ad-events', district: event.district, value: 1,
+      });
+      return skipped(ad, 'Oferta pendiente de aprobación del administrador');
+    }
     const result = await recordModerationDecision(env.DB, {
       adId: ad.id, revision: ad.revision, verdict: moderation.verdict,
       reason: moderation.reason, confidence: moderation.confidence, source: 'queue',
@@ -174,7 +182,7 @@ export async function handleAdEventsBatch(
 ): Promise<void> {
   for (const message of batch.messages) {
     try {
-      await processAdModerationAndMatch(env, message.body);
+      await processAdModerationAndMatch(env, message.body, { requireManualOfferApproval: true });
       message.ack();
     } catch (err) {
       console.error('Error procesando evento en AD_EVENTS_QUEUE:', message.body?.adId, err);

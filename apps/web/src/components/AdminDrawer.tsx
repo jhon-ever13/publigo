@@ -17,6 +17,7 @@ import { AdminReports } from './AdminReports.js';
 
 interface AdminDrawerProps {
   currentUserId: string;
+  initialSection?: (typeof sections)[number]['id'];
   onClose: () => void;
   onReviewed: () => void;
 }
@@ -38,7 +39,7 @@ const statusLabels: Record<AdDTO['status'], string> = {
   expired: 'Vencidos',
 };
 
-const verdictLabels = { approved: 'Aprobado', flagged: 'Escalado', rejected: 'Rechazado' };
+const verdictLabels = { approved: 'Aprobado', flagged: 'Por aprobar', rejected: 'Rechazado' };
 const numberFormat = new Intl.NumberFormat('es-PE');
 const emptyFilters = {
   q: '',
@@ -176,8 +177,8 @@ function AdminPublications() {
   );
 }
 
-export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerProps) {
-  const [section, setSection] = useState<(typeof sections)[number]['id']>('overview');
+export function AdminDrawer({ currentUserId, initialSection = 'overview', onClose, onReviewed }: AdminDrawerProps) {
+  const [section, setSection] = useState<(typeof sections)[number]['id']>(initialSection);
   const [logs, setLogs] = useState<ModerationLogDTO[]>([]);
   const [publicationStatus, setPublicationStatus] = useState<AdDTO['status']>('active');
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -212,6 +213,9 @@ export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerP
   for (const log of logs) {
     if (!latestLogs.has(log.adId)) latestLogs.set(log.adId, log);
   }
+  const pendingReviewCount = logs.filter(
+    (log) => !log.reviewedBy && log.verdict !== 'approved' && latestLogs.get(log.adId)?.id === log.id,
+  ).length;
 
   const normalizedQuery = query.trim().toLocaleLowerCase('es-PE');
   const filteredLogs = logs.filter((log) =>
@@ -274,6 +278,11 @@ export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerP
             <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}
               className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold ${section === id ? 'bg-accent-soft text-accent-ink' : 'text-muted hover:bg-subtle'}`}>
               <Icon aria-hidden="true" className="size-4 shrink-0" /> {label}
+              {id === 'moderation' && pendingReviewCount > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[11px] font-extrabold leading-none text-slate-950">
+                  {pendingReviewCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -294,6 +303,30 @@ export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerP
               <h3 id="admin-overview" className="mb-3 text-xl font-extrabold text-ink">Resumen del marketplace</h3>
               {overview && (
                 <>
+                  {pendingReviewCount > 0 && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-line bg-accent-soft p-4">
+                      <div>
+                        <p className="text-sm font-extrabold text-accent-ink">
+                          {pendingReviewCount === 1
+                            ? 'Hay 1 oferta pendiente de aprobación'
+                            : `Hay ${pendingReviewCount} ofertas pendientes de aprobación`}
+                        </p>
+                        <p className="text-xs text-muted">
+                          Revísalas en Moderación para aceptarlas o rechazarlas.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVerdict('flagged');
+                          setSection('moderation');
+                        }}
+                        className="pg-primary"
+                      >
+                        Revisar ahora
+                      </button>
+                    </div>
+                  )}
                   <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     {[
                       ['Usuarios', overview.usersTotal],
@@ -313,8 +346,14 @@ export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerP
                       {AD_STATUSES.map((status) => (
                         <div key={status} className="flex justify-between gap-3 py-2 text-sm text-muted">
                           <dt><button type="button" onClick={() => {
-                            setPublicationStatus(status);
-                            setSection('publications');
+                            if (status === 'pending') {
+                              setQuery('');
+                              setVerdict('flagged');
+                              setSection('moderation');
+                            } else {
+                              setPublicationStatus(status);
+                              setSection('publications');
+                            }
                           }} className="min-h-10 font-semibold text-ink hover:underline">{statusLabels[status]}</button></dt>
                           <dd className="font-bold text-ink">{numberFormat.format(overview.adsByStatus.find((item) => item.status === status)?.total ?? 0)}</dd>
                         </div>
@@ -368,8 +407,8 @@ export function AdminDrawer({ currentUserId, onClose, onReviewed }: AdminDrawerP
           {section === 'moderation' && (
             <section aria-labelledby="admin-moderation" className="space-y-4">
               <div>
-                <h3 id="admin-moderation" className="text-xl font-extrabold text-ink">Historial de moderación</h3>
-                <p className="mt-1 text-sm text-muted">Consulta hasta 50 registros recientes y revisa casos escalados o rechazados automáticamente.</p>
+                <h3 id="admin-moderation" className="text-xl font-extrabold text-ink">Moderación y aprobación de ofertas</h3>
+                <p className="mt-1 text-sm text-muted">Aprueba o rechaza las ofertas pendientes antes de que aparezcan en el catálogo público.</p>
               </div>
               <div className="pg-surface grid gap-3 p-4 sm:grid-cols-2">
                 <label className="text-sm font-semibold text-ink">

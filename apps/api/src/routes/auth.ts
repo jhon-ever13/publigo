@@ -192,10 +192,14 @@ authRoutes.post(
 
 authRoutes.get('/providers', (c) => {
   const clientId = c.env.GOOGLE_CLIENT_ID?.trim() || '';
+  const turnstileSiteKey = c.env.TURNSTILE_SITE_KEY?.trim() || '';
   return c.json({
     google: {
       enabled: Boolean(clientId),
       clientId: clientId || null,
+    },
+    turnstile: {
+      siteKey: turnstileSiteKey || null,
     },
   });
 });

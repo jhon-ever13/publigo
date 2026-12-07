@@ -5,6 +5,7 @@ import { api, mediaUrl } from '../lib/api.js';
 import type { CatalogSearch } from '../lib/marketplace.js';
 import type { SavedSearch, SavedSearchCheck } from '../lib/savedMarketplace.js';
 import { WhatsAppContact } from './WhatsAppContact.js';
+import { DefaultAdCover } from './DefaultAdCover.js';
 import { isPublicAd } from '../lib/publicationTime.js';
 
 interface SavedPageProps {
@@ -63,7 +64,16 @@ export function SavedPage({ adIds, searches, checks, checking, onRefreshChecks, 
           return (
           <div key={id} className="flex flex-wrap items-center justify-between gap-3 p-4">
             {ad ? <div className="flex min-w-0 items-center gap-3">
-              {ad.mediaUrls[0] && <img src={mediaUrl(ad.mediaUrls[0])} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg object-cover" />}
+              {ad.mediaUrls[0] ? (
+                <img src={mediaUrl(ad.mediaUrls[0])} alt="" loading="lazy" className="size-16 shrink-0 rounded-lg object-cover" />
+              ) : (
+                <DefaultAdCover
+                  type={ad.type}
+                  category={ad.category}
+                  variant="thumb"
+                  className="size-16 rounded-lg"
+                />
+              )}
               <div className="min-w-0">
                 <button type="button" onClick={() => onOpenAd(ad)} className="block wrap-anywhere text-left text-sm font-semibold text-ink hover:underline">{ad.title}</button>
                 <p className="mt-1 text-xs text-muted">{ad.type === 'offer' ? 'Oferta' : 'Aviso'} · {ad.district}</p>

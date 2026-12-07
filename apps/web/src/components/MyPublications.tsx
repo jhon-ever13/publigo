@@ -5,6 +5,7 @@ import { api, type PublicationEvent } from '../lib/api.js';
 import { publicAdContact, withPublicWhatsApp } from '../lib/marketplace.js';
 import { formatPeruTime, remainingTime, serverNow } from '../lib/publicationTime.js';
 import { AdImage } from './AdImage.js';
+import { DefaultAdCover } from './DefaultAdCover.js';
 
 const statusLabels: Record<AdDTO['status'], string> = {
   active: 'Activo',
@@ -179,7 +180,16 @@ export function MyPublications({ ads, status, onBack, onPublish, onRetry, onStat
           {visibleAds.map((ad) => (
             <article key={ad.id} className="pg-surface p-4 sm:p-5">
               <div className="flex items-start gap-3 sm:gap-4">
-                {ad.mediaUrls[0] && <AdImage authenticated src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />}
+                {ad.mediaUrls[0] ? (
+                  <AdImage authenticated src={ad.mediaUrls[0]} alt="" loading="lazy" className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />
+                ) : (
+                  <DefaultAdCover
+                    type={ad.type}
+                    category={ad.category}
+                    variant="thumb"
+                    className="size-16 rounded-xl sm:size-20"
+                  />
+                )}
                 <div className="min-w-0">
                   <p className="flex flex-wrap gap-2 text-xs font-bold text-muted">
                     <span className={ad.type === 'offer' ? 'text-accent-ink' : 'text-success-ink'}>{ad.type === 'offer' ? 'Oferta' : 'Aviso'}</span>

@@ -4,7 +4,6 @@ import {
   Bell,
   Bookmark,
   Flame,
-  Image,
   MapPin,
   Menu,
   MessageCircle,
@@ -26,6 +25,7 @@ import { AdDetailModal } from './components/AdDetailModal.js';
 import { OrdersPage } from './components/MarketOrders.js';
 import { ChatModal } from './components/ChatModal.js';
 import { ChatsPage } from './components/ChatsPage.js';
+import { DefaultAdCover } from './components/DefaultAdCover.js';
 import { AdminDrawer } from './components/AdminDrawer.js';
 import { AccountPage } from './components/AccountPage.js';
 import { BoostPage } from './components/BoostPage.js';
@@ -95,6 +95,7 @@ export function App() {
   const [pendingContact, setPendingContact] = useState<AdDTO | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [adminSection, setAdminSection] = useState<'overview' | 'moderation'>('overview');
   const [selectedAd, setSelectedAd] = useState<AdDTO | null>(null);
   const [chatAd, setChatAd] = useState<Pick<AdDTO, 'id' | 'title' | 'description' | 'userId'> | null>(null);
   const [chatPeer, setChatPeer] = useState<{ id: string; name?: string } | null>(null);
@@ -452,7 +453,10 @@ export function App() {
         onSaved={() => goToSection('saved')}
         unreadSearches={unreadSearches}
         onPublish={startPublishing}
-        onAdmin={() => setAdminOpen(true)}
+        onAdmin={() => {
+          setAdminSection('overview');
+          setAdminOpen(true);
+        }}
       />
       <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur-md">
         <div className="relative mx-auto flex min-h-15 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -546,6 +550,7 @@ export function App() {
                               onClick={() => {
                                 if (isPendingOffer && user.role === 'admin') {
                                   setShowAlerts(false);
+                                  setAdminSection('moderation');
                                   setAdminOpen(true);
                                 } else {
                                   void openAlert(a.matchedAdId);
@@ -746,9 +751,11 @@ export function App() {
                       className="aspect-video w-full bg-subtle object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                     />
                   ) : (
-                    <div className="grid aspect-video w-full place-items-center bg-subtle text-quiet">
-                      <Image aria-hidden="true" className="size-6" />
-                    </div>
+                    <DefaultAdCover
+                      type={ad.type}
+                      category={ad.category}
+                      district={ad.district}
+                    />
                   )}
                   {ad.isFeatured && (
                     <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 shadow-sm">
@@ -915,7 +922,12 @@ export function App() {
         }}
       />
       {adminOpen && user?.role === 'admin' && (
-        <AdminDrawer currentUserId={user.id} onClose={() => setAdminOpen(false)} onReviewed={() => void loadCatalog()} />
+        <AdminDrawer
+          currentUserId={user.id}
+          initialSection={adminSection}
+          onClose={() => setAdminOpen(false)}
+          onReviewed={() => void loadCatalog()}
+        />
       )}
     </div>
   );

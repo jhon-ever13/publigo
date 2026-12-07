@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, BadgeCheck, Image, MapPin, Megaphone, X } from 'lucide-react';
+import { ArrowUpRight, BadgeCheck, MapPin, Megaphone, X } from 'lucide-react';
 import type { AdDTO } from '@anunciaedge/shared';
 import { mediaUrl } from '../lib/api.js';
+import { DefaultAdCover } from './DefaultAdCover.js';
 import { collectAds } from '../lib/marketplace.js';
 
 function initialsOf(name: string) {
@@ -146,9 +147,12 @@ export function AdvertiserProfile({
                         className="size-14 shrink-0 rounded-xl bg-subtle object-cover"
                       />
                     ) : (
-                      <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-subtle text-quiet">
-                        <Image aria-hidden="true" className="size-5" />
-                      </span>
+                      <DefaultAdCover
+                        type={ad.type}
+                        category={ad.category}
+                        variant="thumb"
+                        className="size-14 rounded-xl"
+                      />
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="mb-0.5 inline-flex items-center gap-1.5">
