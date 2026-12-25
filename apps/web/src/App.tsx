@@ -10,7 +10,6 @@ import {
   Moon,
   Plus,
   Sun,
-  User as UserIcon,
 } from 'lucide-react';
 import {
   type AdDTO,
@@ -701,11 +700,26 @@ export function App() {
             void loadCatalog();
           }}
         />
-      ) : <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      ) : <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="pg-surface h-64 animate-pulse bg-subtle motion-reduce:animate-none" />
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div key={n} className="pg-surface overflow-hidden">
+                <div className="aspect-video w-full animate-pulse bg-subtle motion-reduce:animate-none" />
+                <div className="space-y-3 p-4 sm:p-5">
+                  <div className="flex gap-2">
+                    <div className="h-5 w-16 animate-pulse rounded-full bg-subtle" />
+                    <div className="h-5 w-24 animate-pulse rounded-full bg-subtle" />
+                  </div>
+                  <div className="h-5 w-4/5 animate-pulse rounded-lg bg-subtle" />
+                  <div className="h-4 w-full animate-pulse rounded-lg bg-subtle" />
+                  <div className="h-4 w-2/3 animate-pulse rounded-lg bg-subtle" />
+                  <div className="flex items-center justify-between border-t border-line pt-3">
+                    <div className="h-6 w-20 animate-pulse rounded-lg bg-subtle" />
+                    <div className="h-9 w-24 animate-pulse rounded-xl bg-subtle" />
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
         ) : catalogError ? (
@@ -714,7 +728,7 @@ export function App() {
             <button type="button" onClick={() => void loadCatalog()} className="font-bold underline">Reintentar</button>
           </div>
         ) : displayedAds.length === 0 ? (
-          <div className="pg-surface border-dashed px-5 py-10 text-center">
+          <div className="pg-surface border-dashed px-5 py-12 text-center">
             <p className="text-base font-bold text-ink">
               {currentAds.length > 0
                 ? 'No hay avisos de otras personas en estos resultados.'
@@ -727,19 +741,19 @@ export function App() {
                   changeSearchQuery('');
                   setFilters(emptyCatalogFilters);
                   changeCatalogView('');
-                }} className="mt-2 min-h-11 rounded-xl px-3 text-sm font-bold text-accent-ink underline hover:bg-accent-soft">
+                }} className="mt-3 min-h-11 rounded-xl px-4 text-sm font-bold text-accent-ink underline hover:bg-accent-soft">
                   Ver todos los avisos
                 </button>
               </>
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {displayedAds.map((ad) => (
               <article
                 key={ad.id}
                 className={`pg-card group relative flex flex-col overflow-hidden focus-within:border-amber-500 ${
-                  ad.isFeatured ? 'border-accent-line ring-1 ring-accent-line/60' : ''
+                  ad.isFeatured ? 'border-accent-line ring-1 ring-accent-line/70' : ''
                 }`}
               >
                 <div className="relative overflow-hidden">
@@ -748,7 +762,7 @@ export function App() {
                       src={mediaUrl(ad.mediaUrls[0])}
                       alt={ad.title}
                       loading="lazy"
-                      className="aspect-video w-full bg-subtle object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="aspect-video w-full bg-subtle object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                     />
                   ) : (
                     <DefaultAdCover
@@ -758,16 +772,21 @@ export function App() {
                     />
                   )}
                   {ad.isFeatured && (
-                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 shadow-sm">
+                    <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 shadow-md">
                       <Flame aria-hidden="true" className="size-3.5" /> Destacado
+                    </span>
+                  )}
+                  {ad.pricePen > 0 && ad.mediaUrls[0] && (
+                    <span className="absolute bottom-2.5 left-3 rounded-xl bg-slate-950/80 px-2.5 py-1 text-xs font-extrabold tabular-nums text-white shadow-sm backdrop-blur-xs">
+                      S/ {ad.pricePen.toFixed(2)}
                     </span>
                   )}
                 </div>
 
                 <div className="flex flex-1 flex-col p-4 sm:p-5">
-                  <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                  <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                         ad.type === 'offer'
                           ? 'bg-accent-soft text-accent-ink'
                           : 'bg-success-soft text-success-ink'
@@ -775,30 +794,55 @@ export function App() {
                     >
                       {ad.type === 'offer' ? 'Oferta' : 'Aviso'}
                     </span>
+                    <span className="truncate rounded-full bg-subtle px-2.5 py-0.5 text-[11px] font-semibold text-muted">
+                      {ad.category}
+                    </span>
 
                     {ad.similarityScore !== undefined && (
                       <span className="rounded-full bg-match-soft px-2 py-0.5 text-[10px] font-bold text-match-ink">
                         {Math.round(ad.similarityScore * 100)}% IA
                       </span>
                     )}
-
                   </div>
 
-                  <h3 className="line-clamp-2 wrap-anywhere text-base font-bold text-ink">
+                  <h3 className="line-clamp-2 wrap-anywhere text-base font-extrabold leading-snug tracking-tight text-ink group-hover:text-accent-ink transition-colors">
                     {ad.title}
                   </h3>
-                  <p className="mt-1 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-muted">{publicAdContact(ad.description).description}</p>
-                  <p className="mb-4 mt-3 flex items-center gap-1.5 text-xs text-muted">
-                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-quiet" />
-                    <span>
-                      {ad.district} · {ad.category}
+                  <p className="mt-1.5 line-clamp-2 wrap-anywhere text-sm leading-relaxed text-muted">
+                    {publicAdContact(ad.description).description}
+                  </p>
+                  <p className="mb-3.5 mt-3 flex items-center gap-1.5 text-xs text-muted">
+                    <MapPin aria-hidden="true" className="size-3.5 shrink-0 text-accent-ink" />
+                    <span className="truncate">
+                      {ad.district}
                       {ad.locationReference ? ` · ${ad.locationReference}` : ''}
                     </span>
                   </p>
-                  <div className="mt-auto border-t border-line pt-3">
-                    <p className="text-sm font-semibold text-accent-ink">{remainingTime(ad.expiresAt, now)}</p>
-                    {ad.pricePen > 0 && <p className="text-lg font-bold tabular-nums text-ink">S/ {ad.pricePen.toFixed(2)}</p>}
-                    {ad.authorName && <p className="mt-1 flex items-center gap-1.5 wrap-anywhere text-sm text-muted"><UserIcon aria-hidden="true" className="size-4 shrink-0" /> {ad.authorName}</p>}
+
+                  <div className="mt-auto flex items-end justify-between gap-2 border-t border-line pt-3">
+                    <div className="min-w-0">
+                      {ad.pricePen > 0 ? (
+                        <p className="text-lg font-extrabold leading-tight tabular-nums text-ink">
+                          S/ {ad.pricePen.toFixed(2)}
+                        </p>
+                      ) : (
+                        <p className="text-xs font-bold text-muted">A consultar</p>
+                      )}
+                      <p className="mt-0.5 text-[11px] font-semibold text-accent-ink">
+                        {remainingTime(ad.expiresAt, now)}
+                      </p>
+                    </div>
+                    {ad.authorName && (
+                      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                        <span
+                          aria-hidden="true"
+                          className="grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-[10px] font-extrabold text-ink ring-1 ring-line"
+                        >
+                          {ad.authorName.trim().slice(0, 1).toUpperCase()}
+                        </span>
+                        <span className="max-w-28 truncate font-medium">{ad.authorName}</span>
+                      </div>
+                    )}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <div className="relative z-10 flex flex-wrap gap-2">
